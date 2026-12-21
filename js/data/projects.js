@@ -9,6 +9,38 @@
 
 const FEATURED_PROJECTS = [
    {
+      id: "scam-checker",
+      name: "Scam Checker",
+      tagline: "A free tool that tells people if a link, email, text message or screenshot is a scam, with a risk score and the exact reasons.",
+      status: "Completed",
+      detailPage: "scam-check.html",
+      liveUrl: "https://omaralali.com/scam-check.html",
+      role: "Designed and built the detection engine, the serverless API and the front end.",
+      problem: "Phishing links, fake toll and delivery texts, and spoofed emails keep getting more convincing, and most people have no quick way to check one before they click.",
+      solution: "Paste anything suspicious, or drop a screenshot, and get a clear verdict backed by real evidence: domain age, look-alike spelling, live page behavior, email authentication results and phishing blocklists.",
+      overview: "Scam Checker is a public, no-account security tool. It uses no AI. Every verdict comes from transparent rules plus live threat-intelligence lookups, and the page lists exactly which checks ran and what they found. Nothing the user pastes is stored.",
+      architecture: "A vanilla HTML, CSS and JavaScript front end sends the text to a Vercel serverless function (/api/scam-check). The engine extracts and refangs links, then runs checks in parallel: look-alike and homoglyph detection against 50+ commonly impersonated brands, RDAP domain age via the IANA bootstrap registry, DNS-over-HTTPS (A, MX, SPF, DMARC), an SSRF-guarded live page fetch that follows redirects and inspects login forms, and the OpenPhish feed, with optional Google Safe Browsing, VirusTotal and URLhaus. Emails get SPF/DKIM/DMARC parsing, display-name spoofing and Reply-To checks. Screenshots are read on the user's device with Tesseract.js OCR, so images never leave the browser.",
+      technologies: ["JavaScript (Vanilla)", "Vercel Serverless Functions", "RDAP / DNS over HTTPS", "OpenPhish", "Tesseract.js OCR", "Google Safe Browsing / VirusTotal APIs"],
+      features: [
+        "Checks links, full emails, text messages and screenshots",
+        "Risk score from 0 to 100 with every reason listed",
+        "Look-alike domain, punycode and brand impersonation detection",
+        "Domain age, DNS and email authentication (SPF, DKIM, DMARC) checks",
+        "Safe live page fetch with redirect following and fake login detection",
+        "25+ scam-wording patterns, including Arabic scam phrases",
+        "No AI, no account, nothing stored"
+      ],
+      skillsDemonstrated: ["Phishing analysis", "Email authentication (SPF, DKIM, DMARC)", "Threat intelligence and IOC lookups", "SSRF prevention", "Secure serverless API design", "Front-end UI/UX"],
+      screenshots: [
+        { id: "shot-1", caption: "A fake USPS text read from a screenshot and scored 96 / Likely Scam", src: "assets/projects/scam-checker/scam-checker-result.jpg" }
+      ],
+      lessonsLearned: [
+        "A single red flag is rarely proof, so the engine combines many weighted signals and shows its reasoning instead of a bare yes or no.",
+        "Fetching user-supplied URLs on a server is an SSRF risk; every hop is checked against private and cloud-metadata IP ranges.",
+        "Big brands own look-alike domains through brand-protection registrars, so registrar data helps avoid false alarms."
+      ]
+   },
+   {
       id: "porchlight",
             name: "PorchLight",
       tagline: "A restaurant discovery web app that finds real tables nearby based on ZIP code and budget.",
