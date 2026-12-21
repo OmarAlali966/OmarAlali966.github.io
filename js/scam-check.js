@@ -322,7 +322,8 @@
     // Deep link: scam-check.html?url=example.com
     var params = new URLSearchParams(location.search);
     var q = params.get('url'), qp = params.get('phone');
-    setMode(qp ? 'phone' : 'url');
+    var hashMode = (location.hash || '').replace('#', '');
+    setMode(qp ? 'phone' : (MODES[hashMode] ? hashMode : 'url'));
     if (qp) { $('scPhone').value = qp; if (/^\+/.test(qp)) $('scRegion').value = 'INTL'; submit(); }
     else if (q) { $('scUrl').value = q; submit(); }
   });
