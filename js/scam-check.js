@@ -28,12 +28,14 @@
     url: { label: 'Paste the website address', hint: 'Tip: you can paste a link even if it starts with hxxp or uses [.] instead of dots.' },
     email: { label: 'Paste the whole email', hint: 'Best result: open the email, choose "Show original" (Gmail) or "View source" (Outlook), and paste all of it. That lets us check SPF, DKIM and DMARC.', placeholder: 'From: PayPal Service <service@paypa1-support.com>\nSubject: Your account has been limited\n\nDear Customer, we noticed unusual activity...' },
     message: { label: 'Paste the text message', hint: 'Works for SMS, WhatsApp, Instagram, Telegram and LinkedIn messages. Include any links.', placeholder: 'USPS: Your package is on hold due to an incomplete address. Update within 24 hours: usps-redelivery.top/track' },
+    phone: { label: 'Type the phone number', hint: 'Pick where the number is from, or type it with + and the country code. Works for calls, texts and WhatsApp numbers. We never show who owns a number.' },
     image: { label: 'Upload a screenshot', hint: 'We read the text in the picture on your device, then check it. You can fix the text before checking.' }
   };
 
   var EXAMPLES = {
     url: [['Look-alike', 'paypa1.com/signin'], ['Real site', 'https://www.paypal.com']],
     email: [['Fake PayPal', 'From: "PayPal Security" <paypal.alerts.team@gmail.com>\nReply-To: support-desk@outlook.com\nSubject: Action required: your account is limited\n\nDear Customer,\n\nWe noticed unusual sign-in activity. Your account has been suspended until you verify your account information within 24 hours.\n\nClick here to restore access: http://paypal.com-account-restore.top/login\n\nPayPal Security Team']],
+    phone: [['One-ring scam', '(876) 555-2211'], ['Spoofed caller ID', '123-456-7890'], ['Premium number', '+882 1234 5678']],
     message: [['Toll scam', 'SunPass: You have an unpaid toll balance of $4.35. To avoid a late fee of $50 pay within 12 hours: sunpass-tollpay.xyz/pay'], ['Fake job', 'Hi! I am a recruiter from Amazon. We have a remote part-time job, earn $300 per day, no experience needed. Contact me on Telegram @hr_amz_jobs'], ['Normal text', 'Hey, are we still on for lunch tomorrow at 1? I can pick you up.']]
   };
 
@@ -50,10 +52,11 @@
     $('scLabel').textContent = MODES[m].label;
     $('scHint').textContent = MODES[m].hint;
     $('scUrl').hidden = m !== 'url';
-    $('scText').hidden = m === 'url' || (m === 'image' && !$('scText').value);
+    $('scPhoneRow').hidden = m !== 'phone';
+    $('scText').hidden = m === 'url' || m === 'phone' || (m === 'image' && !$('scText').value);
     $('scDrop').hidden = m !== 'image';
     $('scArabicWrap').hidden = m !== 'image';
-    $('scLabel').setAttribute('for', m === 'url' ? 'scUrl' : 'scText');
+    $('scLabel').setAttribute('for', m === 'url' ? 'scUrl' : m === 'phone' ? 'scPhone' : 'scText');
     if (m !== 'image') { $('scText').placeholder = MODES[m].placeholder || ''; ocrType = null; }
     else $('scText').placeholder = 'The text from your screenshot will appear here.';
     renderExamples();
@@ -96,6 +99,7 @@
     var t = text.trim();
     if (/^(from|to|subject|date|reply-to)\s*:/im.test(t) || /\bsubject\s*:/i.test(t)) return 'email';
     if (/^\S+$/.test(t) && /\.[a-z]{2,}/i.test(t)) return 'url';
+    if (/^[+\d\s().-]{7,22}$/.test(t) && t.replace(/\D/g, '').length >= 7) return 'phone';
     return 'message';
   }
 
@@ -131,7 +135,7 @@
 
   function submit(e) {
     if (e) e.preventDefault();
-    var text = mode === 'url' ? $('scUrl').value : $('scText').value;
+    var text = mode === 'url' ? $('scUrl').value : mode === 'phone' ? $('scPhone').value : $('scText').value;
     text = (text || '').trim();
     if (!text) { showStatus(mode === 'image' ? 'Add a screenshot first.' : 'Paste something to check first.', true); return; }
     var type = mode === 'image' ? (ocrType || guessType(text)) : mode;
@@ -145,7 +149,7 @@
     fetch(apiBase() + '/api/scam-check', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: type, text: text }),
+      body: JSON.stringify({ type: type, text: text, region: mode === 'phone' ? $('scRegion').value : (/^\+|^00/.test(text) ? 'INTL' : 'US') }),
       signal: ctrl.signal
     }).then(function (r) { return r.json(); }).then(function (rep) {
       if (!rep.ok) throw new Error(rep.error || 'Something went wrong.');
@@ -175,7 +179,7 @@
 
   function render(rep) {
     var out = [];
-    var typeName = { url: 'link', email: 'email', message: 'message' }[rep.type];
+    var typeName = { url: 'link', email: 'email', message: 'message', phone: 'number' }[rep.type];
     out.push('<div class="cyber-panel sc-verdict sc-' + rep.verdict + '">' +
       '<span class="corner corner-tl"></span><span class="corner corner-tr"></span><span class="corner corner-bl"></span><span class="corner corner-br"></span>' +
       gauge(rep.score, rep.verdict) +
@@ -221,6 +225,19 @@
       out.push('<h3 class="sc-h">Sender details</h3><div class="sc-card"><dl>' +
         rows2.map(function (r) { return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl></div>');
     }
+    if (rep.phone) {
+      var ph = rep.phone, prow = [['Number', ph.display], ['Country / region', ph.country], ['Type', ph.type]];
+      if (ph.lineType) prow.push(['Line type', ph.lineType]);
+      if (ph.carrier) prow.push(['Carrier', ph.carrier]);
+      out.push('<h3 class="sc-h">Number details</h3><div class="sc-card"><dl>' +
+        prow.map(function (r) { return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl>' +
+        '<p class="sc-owner-note">Who owns it? We do not show names. Looking up a private person from their number is how stalkers and scammers find people. If it says it is a company, call the number on that company\'s real website instead.</p></div>');
+      out.push('<h3 class="sc-h">Did other people report it?</h3><div class="sc-links">' +
+        (ph.reportLinks || []).map(function (l) { return '<a class="btn btn-secondary sc-link-btn" href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer">' + esc(l.label) + ' &rarr;</a>'; }).join('') + '</div>');
+      if (ph.reportPlaces && ph.reportPlaces.length) {
+        out.push('<div class="sc-links sc-links-report">' + ph.reportPlaces.map(function (l) { return '<a href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer">' + esc(l.label) + '</a>'; }).join(' · ') + '</div>');
+      }
+    }
     out.push('<h3 class="sc-h">What we checked</h3><ul class="sc-checks">' + rep.checks.map(function (c) {
       return '<li class="sc-check-' + c.status + '"><span class="sc-dot"></span><div><strong>' + esc(c.name) + '</strong><span>' +
         esc(c.status === 'ran' ? c.note : c.status === 'skipped' ? 'Skipped: ' + c.note : 'Unavailable: ' + c.note) + '</span></div></li>';
@@ -254,7 +271,7 @@
     $('scForm').addEventListener('submit', submit);
     $('scText').addEventListener('keydown', function (e) { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(e); });
     $('scClear').addEventListener('click', function () {
-      $('scUrl').value = ''; $('scText').value = ''; ocrType = null;
+      $('scUrl').value = ''; $('scText').value = ''; $('scPhone').value = ''; ocrType = null;
       $('scPreview').hidden = true; $('scDropInner').hidden = false; $('scFile').value = '';
       $('scResult').hidden = true; hideStatus();
       if (mode === 'image') $('scText').hidden = true;
@@ -263,7 +280,9 @@
       var b = e.target.closest('.sc-example');
       if (!b) return;
       var ex = EXAMPLES[mode][+b.getAttribute('data-i')][1];
-      if (mode === 'url') $('scUrl').value = ex; else $('scText').value = ex;
+      if (mode === 'url') $('scUrl').value = ex;
+      else if (mode === 'phone') { $('scPhone').value = ex; $('scRegion').value = /^\+/.test(ex) ? 'INTL' : 'US'; }
+      else $('scText').value = ex;
       submit();
     });
 
@@ -288,8 +307,10 @@
     });
 
     // Deep link: scam-check.html?url=example.com
-    var q = new URLSearchParams(location.search).get('url');
-    setMode('url');
-    if (q) { $('scUrl').value = q; submit(); }
+    var params = new URLSearchParams(location.search);
+    var q = params.get('url'), qp = params.get('phone');
+    setMode(qp ? 'phone' : 'url');
+    if (qp) { $('scPhone').value = qp; if (/^\+/.test(qp)) $('scRegion').value = 'INTL'; submit(); }
+    else if (q) { $('scUrl').value = q; submit(); }
   });
 })();

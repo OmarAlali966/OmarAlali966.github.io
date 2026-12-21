@@ -89,6 +89,19 @@
 }
 @keyframes scSpin { to { transform: rotate(360deg); } }
 
+/* ---------- phone ---------- */
+.sc-phone-row { display: flex; gap: 10px; }
+.sc-region { width: auto; flex: none; padding-right: 14px; cursor: pointer; }
+.sc-region option { background: var(--bg-elevated); color: var(--text); }
+.sc-phone-row .sc-url { flex: 1; min-width: 0; }
+.sc-owner-note { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--text-faint); line-height: 1.5; }
+.sc-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.sc-link-btn { padding: 9px 16px; font-size: 13px; }
+.sc-links-report { margin-top: 12px; font-size: 12.5px; color: var(--text-faint); }
+.sc-links-report a { color: var(--blue-light); }
+.sc-links-report a:hover { text-decoration: underline; }
+@media (max-width: 560px) { .sc-phone-row { flex-direction: column; } .sc-region { width: 100%; } }
+
 /* ---------- result ---------- */
 .sc-result { margin-top: 26px; scroll-margin-top: 90px; animation: scIn 0.5s var(--ease); }
 @keyframes scIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }

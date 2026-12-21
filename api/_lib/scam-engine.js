@@ -12,6 +12,8 @@
 
 'use strict';
 
+const phoneEngine = require('./phone-engine');
+
 // ---------------------------------------------------------------- helpers
 
 async function fetchWithTimeout(url, opts, ms) {
@@ -128,7 +130,7 @@ const SHORTENERS = new Set(['bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 
 
 // Free hosting / tunnels scammers use because they cost nothing and look semi-official.
 const FREE_HOSTS = ['firebaseapp.com', 'web.app', 'netlify.app', 'vercel.app', 'pages.dev', 'workers.dev', 'github.io', 'glitch.me',
-  'herokuapp.com', 'weebly.com', 'wixsite.com', 'blogspot.com', '000webhostapp.com', 'ngrok.io', 'ngrok-free.app', 'repl.co',
+  'herokuapp.com', 'weebly.com', 'weeblysite.com', 'wixsite.com', 'blogspot.com', '000webhostapp.com', 'ngrok.io', 'ngrok-free.app', 'repl.co',
   'replit.dev', 'godaddysites.com', 'webflow.io', 'square.site', 'sites.google.com', 'forms.gle', 'r2.dev', 'ipfs.io',
   'surge.sh', 'framer.app', 'myshopify.com', 'onrender.com', 'azurewebsites.net', 'translate.goog', 'storage.googleapis.com', 'trycloudflare.com'];
 
@@ -860,9 +862,39 @@ function adviceFor(verdict, type, findings) {
 
 // ---------------------------------------------------------------- main
 
-async function analyze(type, input) {
+async function analyzePhoneReport(input, region, started) {
+  const p = await phoneEngine.analyzePhone(input, region, { home: region === 'SA' ? '966' : region === 'US' ? '1' : null });
+  if (p.error) return { ok: false, error: p.error };
+  const findings = p.findings;
+  if (!findings.some(function (f) { return f.w >= 0.25; })) {
+    findings.push({ sev: 'info', w: 0, title: 'No warning signs in the number itself', detail: 'That does not mean the caller is honest: scammers can fake (spoof) any number, even your bank\'s. Check the reports below.' });
+  }
+  const score = combine(findings);
+  const v = verdictFor(score);
+  if (v.verdict === 'safe') v.summary = 'Nothing wrong with the number itself. Caller ID can be faked, so judge the call by what they ask for.';
+  const order = { critical: 0, high: 1, medium: 2, low: 3, info: 4, good: 5 };
+  findings.sort(function (a, b) { return (order[a.sev] - order[b.sev]) || (b.w - a.w); });
+  const advice = v.verdict === 'safe' ? [
+    'Never give a code, password or payment to someone who called you. Hang up and call the official number yourself.',
+    'Real banks, the IRS and police never ask for gift cards, crypto or wire transfers.',
+    'Search the reports below to see if others got calls from this number.'
+  ] : [
+    'Do not call or text back.',
+    'Block the number. Do not press any keys or say "yes" if it calls again.',
+    'If you already paid or shared a code, call your bank now and change your passwords.'
+  ];
+  return {
+    ok: true, type: 'phone', score: score, verdict: v.verdict, verdictLabel: v.label, summary: v.summary,
+    findings: findings.map(function (f) { return { severity: f.sev, title: f.title, detail: f.detail, evidence: null, source: null }; }),
+    urls: [], email: null, phone: p.info, checks: p.checks, advice: advice, tookMs: Date.now() - started
+  };
+}
+
+async function analyze(type, input, opts) {
+  opts = opts || {};
   const started = Date.now();
   input = String(input || '').slice(0, 50000);
+  if (type === 'phone') return analyzePhoneReport(input, opts.region || 'US', started);
   let findings = [];
   let checks = [];
   const urls = [];
@@ -937,6 +969,21 @@ async function analyze(type, input) {
     });
   }
   if (type !== 'url' && !urls.length) checks.push({ name: 'Link scanning', status: 'skipped', note: 'no links found in the text' });
+
+  // Phone numbers inside a message or email: check the first one.
+  let phoneInfo = null;
+  if (type !== 'url') {
+    const phones = phoneEngine.extractPhones(text);
+    if (phones.length) {
+      const claimsBank = textBrands.some(function (b) { return /alrajhi|snb|absher|stcpay|chase|bank|wells|citi|capital|irs/.test(b); });
+      const p = await phoneEngine.analyzePhone(phones[0], /^(\+|00)?966|^05/.test(phones[0].replace(/[\s()-]/g, '')) ? 'SA' : 'US', { claimsBank: claimsBank });
+      if (!p.error) {
+        phoneInfo = p.info;
+        p.findings.forEach(function (f) { if (f.sev !== 'info') findings.push(Object.assign({}, f, { title: f.title + ' (' + p.info.display + ')' })); });
+        checks.push({ name: 'Phone number in the text', status: 'ran', note: p.info.display + ' — ' + p.info.type });
+      }
+    }
+  }
   checks.unshift({ name: 'Scam-pattern rules (' + TEXT_RULES.length + ' patterns)', status: type === 'url' ? 'skipped' : 'ran', note: type === 'url' ? 'not needed for a single link' : findings.filter(function (f) { return f.group === 'text'; }).length + ' matched' });
 
   // For trust signals on a message, cap the reduction.
@@ -956,6 +1003,7 @@ async function analyze(type, input) {
     findings: findings.map(function (f) { return { severity: f.sev, title: f.title, detail: f.detail, evidence: f.evidence || null, source: f.source || null }; }),
     urls: urls,
     email: emailInfo,
+    phone: phoneInfo,
     checks: checks,
     advice: adviceFor(v.verdict, type, findings),
     tookMs: Date.now() - started
