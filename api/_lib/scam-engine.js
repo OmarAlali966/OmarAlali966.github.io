@@ -159,6 +159,10 @@ function baseDomain(host) {
   if (parts.length <= 2) return host;
   const last2 = parts.slice(-2).join('.');
   if (MULTI_SUFFIXES.has(last2)) return parts.slice(-3).join('.');
+  // Country domains often sell names under com./net./org. (example.com.ss, shop.co.ke).
+  // Treat any such pair as a public suffix so we judge the real owner's name.
+  const sld = parts[parts.length - 2];
+  if (parts[parts.length - 1].length === 2 && /^(com|net|org|co|gov|edu|ac|or|ne|go|mil|biz|info|gob|nic)$/.test(sld)) return parts.slice(-3).join('.');
   return last2;
 }
 
@@ -324,7 +328,7 @@ let openPhish = { at: 0, urls: null, hosts: null };
 async function openPhishLookup(url, host) {
   try {
     if (!openPhish.urls || Date.now() - openPhish.at > 30 * 60 * 1000) {
-      const r = await fetchWithTimeout('https://openphish.com/feed.txt', {}, 5000);
+      const r = await fetchWithTimeout('https://raw.githubusercontent.com/openphish/public_feed/refs/heads/main/feed.txt', {}, 5000);
       if (!r.ok) throw new Error('status ' + r.status);
       const lines = (await r.text()).split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
       openPhish = { at: Date.now(), urls: new Set(lines), hosts: new Set() };
@@ -519,8 +523,12 @@ async function analyzeUrl(rawUrl, deep) {
 
   // --- live lookups (in parallel)
   const checks = [];
+  // On shared hosting (x.vercel.app, x.pages.dev, sites.google.com) the registered domain
+  // belongs to the platform, so its age says nothing about the site. Skip it.
+  const shared = isFreeHost(host) && !isFreeHostRoot(host);
+  if (shared) checks.push({ name: 'Domain age (RDAP)', status: 'skipped', note: 'site is on shared hosting (' + base + '), so its own age cannot be looked up' });
   const [rdap, dnsA, page, op, vt, uh] = await Promise.all([
-    isIp(host) ? Promise.resolve(null) : rdapAge(base),
+    isIp(host) || shared ? Promise.resolve(null) : rdapAge(base),
     isIp(host) ? Promise.resolve(null) : doh(host, 'A'),
     fetchPage(rawUrl),
     openPhishLookup(rawUrl, host),
@@ -535,7 +543,7 @@ async function analyzeUrl(rawUrl, deep) {
       info.registered = rdap.registered;
       info.registrar = rdap.registrar;
       if (rdap.ageDays < 30) f.push({ sev: 'critical', w: 0.6, title: 'Brand-new domain: ' + humanAge(rdap.ageDays) + ' old', detail: base + ' was registered on ' + rdap.registered.slice(0, 10) + '. Most scam sites are only days or weeks old.' });
-      else if (rdap.ageDays < 180) f.push({ sev: 'medium', w: 0.3, title: 'Young domain: ' + humanAge(rdap.ageDays) + ' old', detail: base + ' was registered on ' + rdap.registered.slice(0, 10) + '.' });
+      else if (rdap.ageDays < 180) f.push({ sev: 'low', w: 0.18, title: 'Young domain: ' + humanAge(rdap.ageDays) + ' old', detail: base + ' was registered on ' + rdap.registered.slice(0, 10) + '.' });
       else if (rdap.ageDays > 5 * 365) f.push({ sev: 'good', w: 0, trust: 0.75, title: 'Domain has existed for ' + humanAge(rdap.ageDays), detail: 'Old domains are less likely to be throwaway scam sites (not a guarantee).' });
       checks.push({ name: 'Domain age (RDAP)', status: 'ran', note: base + ': ' + humanAge(rdap.ageDays) });
       // Big brands register look-alikes of their own name through brand-protection registrars
