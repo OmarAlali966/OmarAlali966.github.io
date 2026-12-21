@@ -6,10 +6,14 @@
 //   - Gives one-click searches of public scam-report sites ("did people talk about it")
 //   - Optional: carrier + line type (VoIP or mobile) via Twilio Lookup if
 //     TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN are set in Vercel.
-// By design it never looks up who owns a number: that would let anyone
-// unmask a private person from their phone number.
+//   - Live web search for reports and the names public pages put next to the number
+//   - Caller-ID name (Twilio CNAM) shown only for BUSINESS numbers.
+// By design it never reveals a private person: people-search sites are filtered out
+// and consumer caller-ID names are hidden.
 
 'use strict';
+
+const webSearch = require('./web-search');
 
 const COUNTRY = {
   '1': 'United States / Canada', '7': 'Russia / Kazakhstan', '20': 'Egypt', '27': 'South Africa', '30': 'Greece', '31': 'Netherlands',
@@ -126,13 +130,14 @@ async function twilioLookup(e164) {
   const ctrl = new AbortController();
   const timer = setTimeout(function () { ctrl.abort(); }, 6000);
   try {
-    const r = await fetch('https://lookups.twilio.com/v2/PhoneNumbers/' + encodeURIComponent(e164) + '?Fields=line_type_intelligence', {
+    const r = await fetch('https://lookups.twilio.com/v2/PhoneNumbers/' + encodeURIComponent(e164) + '?Fields=line_type_intelligence,caller_name', {
       headers: { authorization: 'Basic ' + Buffer.from(sid + ':' + tok).toString('base64') }, signal: ctrl.signal
     });
     if (!r.ok) throw new Error('status ' + r.status);
     const j = await r.json();
     const lt = j.line_type_intelligence || {};
-    return { ran: true, valid: j.valid, carrier: lt.carrier_name || null, type: lt.type || null };
+    const cn = j.caller_name || {};
+    return { ran: true, valid: j.valid, carrier: lt.carrier_name || null, type: lt.type || null, callerName: cn.caller_name || null, callerType: cn.caller_type || null };
   } catch (e) {
     return { ran: false, error: e.name === 'AbortError' ? 'timed out' : String(e.message || e) };
   } finally { clearTimeout(timer); }
@@ -208,14 +213,29 @@ async function analyzePhone(raw, region, opts) {
 
   checks.push({ name: 'Number format and range rules', status: 'ran', note: info.type });
 
-  const tw = await twilioLookup(e164);
+  const [tw, ws] = await Promise.all([twilioLookup(e164), opts.noSearch ? Promise.resolve({ ran: false, skipped: true }) : webSearch.searchNumber(e164, cc)]);
   if (tw.ran) {
     info.carrier = tw.carrier;
     info.lineType = tw.type;
     if (tw.valid === false) f.push({ sev: 'high', w: 0.45, title: 'Carrier says this number is not in service', detail: 'It was probably spoofed for the call or text.' });
     if (tw.type === 'nonFixedVoip') f.push({ sev: 'medium', w: 0.3, title: 'Internet (VoIP) number', detail: 'Free apps hand these out in seconds. Scammers use them because they are cheap and hard to trace.' + (tw.carrier ? ' Provider: ' + tw.carrier + '.' : '') });
+    if (tw.callerType === 'BUSINESS' && tw.callerName) info.callerName = tw.callerName;
+    else if (tw.callerType === 'CONSUMER') info.callerName = 'Private person (name hidden for privacy)';
     checks.push({ name: 'Carrier and line type (Twilio)', status: 'ran', note: [tw.type, tw.carrier].filter(Boolean).join(', ') || 'no data' });
+    checks.push({ name: 'Caller ID name (CNAM)', status: 'ran', note: tw.callerType === 'BUSINESS' ? 'business: ' + tw.callerName : tw.callerType === 'CONSUMER' ? 'private person (hidden)' : 'no name on file' });
   } else checks.push({ name: 'Carrier and line type (Twilio)', status: tw.skipped ? 'skipped' : 'error', note: tw.skipped ? 'not set up' : tw.error });
+
+  if (ws.ran) {
+    info.web = ws;
+    if (ws.scamReports >= 3) f.push({ sev: 'critical', w: 0.65, title: ws.scamReports + ' public pages report this number as a scam or spam', detail: 'People online have reported calls or texts from this number. See the pages below.', source: ws.provider });
+    else if (ws.scamReports >= 1) f.push({ sev: 'high', w: 0.35, title: ws.scamReports + ' public page' + (ws.scamReports > 1 ? 's' : '') + ' mention' + (ws.scamReports > 1 ? '' : 's') + ' this number with scam or spam', detail: 'Read what they say below before trusting the caller.', source: ws.provider });
+    else if (ws.total) f.push({ sev: 'info', w: 0, title: 'Found on ' + ws.total + ' public page' + (ws.total > 1 ? 's' : '') + ', none call it a scam', detail: 'Check below who the pages say it belongs to.' });
+    else f.push({ sev: 'info', w: 0, title: 'No public pages mention this number', detail: 'Brand-new or throwaway numbers have no history. That is common for scammers too, so judge the call by what they ask for.' });
+    if (ws.names.length) info.possibleNames = ws.names;
+    checks.push({ name: 'Web search for reports (' + ws.provider + ')', status: 'ran', note: ws.total + ' pages mention it, ' + ws.scamReports + ' with scam/spam' + (ws.droppedPeopleSearch ? ', ' + ws.droppedPeopleSearch + ' people-search sites hidden' : '') });
+  } else {
+    checks.push({ name: 'Web search for reports', status: ws.skipped ? 'skipped' : 'error', note: ws.skipped ? 'search key not set' : ws.error });
+  }
 
   info.reportLinks = reportLinks(e164, cc);
   info.reportPlaces = reportPlaces(cc);

@@ -227,12 +227,25 @@
     }
     if (rep.phone) {
       var ph = rep.phone, prow = [['Number', ph.display], ['Country / region', ph.country], ['Type', ph.type]];
+      if (ph.callerName) prow.push(['Caller ID name', ph.callerName]);
+      if (ph.possibleNames && ph.possibleNames.length) {
+        prow.push(['Possible name', ph.possibleNames.map(function (n) { return n.name + ' (' + n.count + ' site' + (n.count > 1 ? 's' : '') + ')'; }).join(', ')]);
+      }
       if (ph.lineType) prow.push(['Line type', ph.lineType]);
       if (ph.carrier) prow.push(['Carrier', ph.carrier]);
       out.push('<h3 class="sc-h">Number details</h3><div class="sc-card"><dl>' +
         prow.map(function (r) { return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl>' +
-        '<p class="sc-owner-note">Who owns it? We do not show names. Looking up a private person from their number is how stalkers and scammers find people. If it says it is a company, call the number on that company\'s real website instead.</p></div>');
-      out.push('<h3 class="sc-h">Did other people report it?</h3><div class="sc-links">' +
+        '<p class="sc-owner-note">' + (ph.possibleNames && ph.possibleNames.length ? '"Possible name" is what public pages write next to this number. It is not verified, and scammers often borrow real company names. ' : '') +
+        'Business caller-ID names are shown. Private people\'s names and people-search sites are never shown, to protect them from stalkers and scammers.</p></div>');
+      if (ph.web && ph.web.pages && ph.web.pages.length) {
+        out.push('<h3 class="sc-h">What the web says (' + ph.web.total + ' page' + (ph.web.total > 1 ? 's' : '') + ')</h3><ul class="sc-web">' +
+          ph.web.pages.map(function (pg) {
+            return '<li class="' + (pg.scamWord ? 'sc-web-bad' : '') + '"><a href="' + esc(pg.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(pg.title || pg.site) + '</a>' +
+              '<span class="sc-web-site">' + esc(pg.site) + (pg.scamWord ? ' · <b>mentions &ldquo;' + esc(pg.scamWord) + '&rdquo;</b>' : '') + '</span>' +
+              (pg.snippet ? '<p>' + esc(pg.snippet) + '</p>' : '') + '</li>';
+          }).join('') + '</ul>');
+      }
+      out.push('<h3 class="sc-h">' + (ph.web ? 'Search more yourself' : 'Did other people report it?') + '</h3><div class="sc-links">' +
         (ph.reportLinks || []).map(function (l) { return '<a class="btn btn-secondary sc-link-btn" href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer">' + esc(l.label) + ' &rarr;</a>'; }).join('') + '</div>');
       if (ph.reportPlaces && ph.reportPlaces.length) {
         out.push('<div class="sc-links sc-links-report">' + ph.reportPlaces.map(function (l) { return '<a href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer">' + esc(l.label) + '</a>'; }).join(' · ') + '</div>');

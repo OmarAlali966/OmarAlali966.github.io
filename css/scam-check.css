@@ -102,6 +102,15 @@
 .sc-links-report a:hover { text-decoration: underline; }
 @media (max-width: 560px) { .sc-phone-row { flex-direction: column; } .sc-region { width: 100%; } }
 
+.sc-web { display: flex; flex-direction: column; gap: 8px; margin-bottom: 4px; }
+.sc-web li { background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--border-strong); border-radius: var(--radius-sm); padding: 11px 14px; }
+.sc-web li.sc-web-bad { border-left-color: #ff6961; }
+.sc-web a { font-size: 13.5px; font-weight: 600; color: var(--blue-light); word-break: break-word; }
+.sc-web a:hover { text-decoration: underline; }
+.sc-web-site { display: block; font-size: 11.5px; color: var(--text-faint); margin-top: 2px; }
+.sc-web-site b { color: #ff8a84; font-weight: 600; }
+.sc-web p { font-size: 12.5px; color: var(--text-muted); margin-top: 5px; line-height: 1.45; }
+
 /* ---------- result ---------- */
 .sc-result { margin-top: 26px; scroll-margin-top: 90px; animation: scIn 0.5s var(--ease); }
 @keyframes scIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }

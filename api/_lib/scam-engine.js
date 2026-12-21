@@ -976,7 +976,7 @@ async function analyze(type, input, opts) {
     const phones = phoneEngine.extractPhones(text);
     if (phones.length) {
       const claimsBank = textBrands.some(function (b) { return /alrajhi|snb|absher|stcpay|chase|bank|wells|citi|capital|irs/.test(b); });
-      const p = await phoneEngine.analyzePhone(phones[0], /^(\+|00)?966|^05/.test(phones[0].replace(/[\s()-]/g, '')) ? 'SA' : 'US', { claimsBank: claimsBank });
+      const p = await phoneEngine.analyzePhone(phones[0], /^(\+|00)?966|^05/.test(phones[0].replace(/[\s()-]/g, '')) ? 'SA' : 'US', { claimsBank: claimsBank, noSearch: true });
       if (!p.error) {
         phoneInfo = p.info;
         p.findings.forEach(function (f) { if (f.sev !== 'info') findings.push(Object.assign({}, f, { title: f.title + ' (' + p.info.display + ')' })); });
