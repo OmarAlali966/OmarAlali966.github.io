@@ -85,6 +85,8 @@ async function incrWithExpire(key, ttlSeconds) {
 }
 
 module.exports = async function handler(req, res) {
+    // Turned off by Omar 2026-12-20: no AI calls. Remove these 2 lines to turn it back on.
+    res.status(503).json({ error: "OSR chat is turned off." }); return;
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
