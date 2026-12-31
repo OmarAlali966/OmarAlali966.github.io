@@ -263,32 +263,43 @@ const STEP = {
       const s = lines[i]; const opts = shuffle([s.es, s.wrong]); options(ans, opts, s.es, ok => { if (!ok) slips++; i++; const g = btn("Next", () => { say(s, true); setTimeout(run, canSpeak() && i < lines.length ? lengthOf(s.es) + 350 : 0); ans.replaceChildren(); }, "btn go"); ans.append(h("p", null, ok ? "That fits: " + s.en : "Better: " + s.es + " " + s.en), h("div.row", null, g)); g.focus({ preventScroll: true }); g.scrollIntoView({ block: "nearest" }); }, "es");
     }; run();
   },
+  // The phone writes down what it heard, and that decides right or wrong. It checks the words, not the accent.
   say(it, ask, ans) {
-    const { es, en } = parse.sent(it.l, it.k), Rec = window.SpeechRecognition || window.webkitSpeechRecognition, out = h("p", { role: "status" }); ask.append(h("p.task", null, "Say it out loud, then listen and compare"), h("p.line", { lang: "es" }, es), h("p.soft", null, en));
-    const done = btn("I said it", () => { record(true, 3, false); next(); }, "btn go"); let mic = null;
-    if (Rec) mic = btn("Check my voice", () => {
-      hush(); listening = true; audioMode("play-and-record"); mic.disabled = true; done.disabled = false; out.textContent = "Listening… say it now.";
-      const r = new Rec(), want = loose(es).split(" "); let best = [0, ""], problem = "", quiet = 0, over = false;
+    const { es, en } = parse.sent(it.l, it.k), Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const line = h("p.line.spoken", { lang: "es" }), out = h("div", { role: "status" }), paint = ok => line.replaceChildren(...es.split(" ").flatMap((w, i) => [i ? " " : "", h("span" + (ok ? ok[i] ? ".said" : ".missed" : ""), null, w)])); paint();
+    ask.append(h("p.task", null, "Say it out loud"), line, h("p.soft", null, en));
+    const skip = btn("Skip, I can’t talk now", () => { hush(); record(true, 3, false); next(); }, "link"), row = h("div.row", null);
+    const tell = (t, cls = "") => out.replaceChildren(h("p" + cls, null, t));
+    let live = null;
+    const mic = btn("Tap and speak", () => {
+      if (live) return live();
+      hush(); listening = true; audioMode("play-and-record"); paint(); tell("Listening… say it now."); mic.textContent = "Stop listening"; mic.classList.add("live");
+      const r = new Rec(); let best = null, text = "", problem = "", quiet = 0, over = false;
       r.lang = "es-MX"; r.maxAlternatives = 3; r.interimResults = true; // iPhones can be very late with a final result, so judge what has been heard so far
-      const stop = () => { try { r.stop(); } catch {} };
+      const stop = wait => { try { r.stop(); } catch {} clearTimeout(quiet); quiet = setTimeout(end, wait); };
       const end = () => {
-        if (over) return; over = true; clearTimeout(quiet); clearTimeout(limit); try { r.abort(); } catch {} listening = false; audioMode("playback"); mic.disabled = false; if (!out.isConnected) return;
-        out.textContent = best[1] ? (best[0] >= .7 ? "Understood: " : "Not quite clear. I heard: ") + "“" + best[1] + "”" : problem || "I did not hear anything. Tap the button, wait for “Listening”, then speak."; if (best[1]) clack();
+        if (over) return; over = true; live = null; clearTimeout(quiet); clearTimeout(limit); try { r.abort(); } catch {}
+        listening = false; audioMode("playback"); if (!out.isConnected) return;
+        mic.classList.remove("live"); mic.textContent = "Try again";
+        if (!best) return tell(problem || "I did not hear anything. Tap the button, wait for “Listening”, then speak.");
+        paint(best.words);
+        if (best.ok) { out.remove(); row.remove(); record(true, 3); return after(ans, true, { say: es, note: best.score === 1 ? "Correct, every word." : "Correct. Only the marked word was not clear." }); }
+        out.replaceChildren(h("p.verdict.bad", null, "Not correct yet"), h("p", null, "I heard: “" + text + "”"), h("p.soft", null, "Listen again and repeat the marked words."));
       };
-      const limit = setTimeout(() => { stop(); setTimeout(end, 1200); }, 9000);
+      const limit = setTimeout(() => stop(1200), 9000); live = () => stop(700);
       r.onresult = e => {
         const parts = [...e.results], said = [parts.map(x => x[0].transcript).join(" "), ...[...parts.at(-1)].map(x => x.transcript)];
-        for (const t of said) { const g = loose(t).split(" "), n = want.filter(w => g.includes(w)).length / want.length; if (t.trim() && n >= best[0]) best = [n, t.trim()]; }
-        clearTimeout(quiet); if (best[0] === 1) stop(), quiet = setTimeout(end, 600); else quiet = setTimeout(() => { stop(); setTimeout(end, 800); }, 1800);
+        for (const t of said) { if (!t.trim()) continue; const c = checkSpeech(t, es); if (!best || c.score >= best.score) { best = c; text = t.trim(); } }
+        if (best?.score === 1) stop(500); else { clearTimeout(quiet); quiet = setTimeout(() => stop(800), 1800); }
       };
       r.onerror = e => {
-        problem = { "not-allowed": "The microphone is blocked. Allow the microphone for this site in your browser settings, then try again.", "service-not-allowed": "Voice checking is off on this phone. On iPhone: Settings, General, Keyboard, turn on Enable Dictation. Then open this page in Safari and try again.", "audio-capture": "No microphone was found.", network: "Voice checking needs a better internet connection. Try again.", "language-not-supported": "This browser cannot check Spanish. Listen, repeat, and compare by ear." }[e.error] || "";
+        problem = { "not-allowed": "The microphone is blocked. Allow the microphone for this site in your browser settings, then try again.", "service-not-allowed": "Voice checking is off on this phone. On iPhone: Settings, General, Keyboard, turn on Enable Dictation. Then open this page in Safari and try again.", "audio-capture": "No microphone was found.", network: "Voice checking needs a better internet connection. Try again.", "language-not-supported": "This browser cannot check Spanish. Listen and repeat, then skip." }[e.error] || "";
         end();
       };
       r.onend = end; try { r.start(); } catch { problem = "Voice checking could not start. Try again."; end(); }
-    });
-    else out.textContent = "This browser cannot check your voice. Open the page in Safari or Chrome for that, or listen, repeat, and compare by ear.";
-    ans.append(h("div.row", null, listen(es), slow(es), mic), out, h("div.row", null, done));
+    }, "btn go");
+    row.append(...[Rec && mic, listen(es), slow(es), skip].filter(Boolean)); ans.append(out, row);
+    if (!Rec) { skip.textContent = "I said it, continue"; tell("This browser cannot check your voice. Open the page in Safari or Chrome for that."); }
   },
   type(it, ask, ans) {
     const w = WORDS[it.id]; ask.append(h("p.task", null, "Write it in Spanish"), h("p.word", null, w.en));

@@ -110,3 +110,6 @@ form.stack { width: 100%; } .note:empty { display: none; } .code { letter-spacin
   .top { position: sticky; } .top nav { flex-wrap: wrap; width: 100%; margin: 0; justify-content: space-between; }
   .top nav a { padding-inline: 4px; } #who { position: absolute; top: 4px; right: clamp(14px, 4vw, 64px); }
 }
+/* Speaking: each word is marked after the check, by line as well as colour */
+.spoken .said { color: var(--ok); } .spoken .missed { color: var(--bad); text-decoration: underline wavy 2px; text-underline-offset: 6px; }
+.btn.live { animation: hear 1.1s ease-in-out infinite; } @keyframes hear { 50% { opacity: .6; } }

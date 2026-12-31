@@ -52,6 +52,20 @@ function checkWord(input, word) {
   return { grade: 1, note: "" };
 }
 
+// Compare what the phone heard with the sentence, in order. Each word is right or not; one slip is allowed in 5 words or more.
+const DIGITS = ["cero", "un", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce"];
+const NAMES = /^(omar|riad|miami)$/; // names are often misheard, so any word there is fine
+const heardWords = t => loose(t.replace(/\b(\d{1,2}):00\b/g, "$1").replace(/\b\d{1,2}\b/g, n => DIGITS[+n] || n)).split(" ").filter(Boolean);
+function checkSpeech(heard, target) {
+  const w = strict(target).split(" "), a = w.map(loose), b = heardWords(heard), hit = (i, j) => a[i] === b[j] || NAMES.test(a[i]);
+  const T = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) T[i][j] = Math.max(T[i + 1][j], T[i][j + 1], hit(i, j) ? 1 + T[i + 1][j + 1] : 0);
+  const words = a.map(() => false); let i = 0, j = 0;
+  while (i < a.length && j < b.length) { if (hit(i, j) && T[i][j] === 1 + T[i + 1][j + 1]) { words[i] = true; i++; j++; } else if (T[i + 1][j] >= T[i][j + 1]) i++; else j++; }
+  const n = words.filter(Boolean).length;
+  return { words, score: n / a.length, ok: n >= a.length - (a.length >= 5 ? 1 : 0) };
+}
+
 const DAY = 864e5;
 const dayKey = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const addDays = (key, n) => { const [y, m, d] = key.split("-").map(Number); return dayKey(new Date(y, m - 1, d + n, 12).getTime()); };
@@ -124,4 +138,4 @@ function reviewQueue(cards, cap) {
   });
 }
 const PACE = { light: { lessons: 1, cap: 20 }, steady: { lessons: 1, cap: 40 }, fast: { lessons: 2, cap: 60 } };
-if (typeof module !== "undefined") module.exports = { WORDS, LESSON_WORDS, dominoChain, checkWord, streak, rate, mergeState, mergeCards, lessonQueue, testQueue, reviewQueue, dueIds, blank, dayKey, addDays, parse, cardExists, DAY, PACE };
+if (typeof module !== "undefined") module.exports = { checkSpeech, WORDS, LESSON_WORDS, dominoChain, checkWord, streak, rate, mergeState, mergeCards, lessonQueue, testQueue, reviewQueue, dueIds, blank, dayKey, addDays, parse, cardExists, DAY, PACE };
