@@ -72,11 +72,15 @@ const playMode = () => S.loud ? "playback" : "ambient";
 const audioMode = m => { try { if (navigator.audioSession && navigator.audioSession.type !== m) navigator.audioSession.type = m; } catch {} };
 const sound = () => { if (!listening) audioMode(playMode()); ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== "running") ac.resume().catch(() => {}); return ac; };
 let listening = false, stale = false;
-// After the microphone, an iPhone can keep the old sound output at the wrong speed, so make a new one at the next tap.
+// After the microphone, or after leaving the page and coming back, an iPhone can keep a sound output that is silent or at the
+// wrong speed even though it says it is running. So make a new one at the next tap.
 function renew() { stale = false; const old = ac; ac = null; hush(); try { old?.close(); } catch {} }
+const left = () => { if (listening) return; hush(); if (ac) stale = true; };
+document.addEventListener("visibilitychange", () => { if (document.hidden) left(); }); addEventListener("pagehide", left);
 // Phones only allow sound after a touch, and pause it after a call or the lock screen: wake it on every tap.
 for (const t of ["touchend", "click"]) document.addEventListener(t, () => { if (listening) return; if (stale) renew(); if (S.audio) sound(); }, { capture: true, passive: true });
-const load = name => files[name] ||= fetch("spanish/audio/hugo/" + name + ".mp4").then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(b => sound().decodeAudioData(b)).catch(e => { delete files[name]; throw e; });
+// A download cut off by leaving the page may never finish, so give up after a while and let the next tap try again.
+const load = name => files[name] ||= fetch("spanish/audio/hugo/" + name + ".mp4", { signal: AbortSignal.timeout?.(12000) }).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(b => sound().decodeAudioData(b)).catch(e => { delete files[name]; throw e; });
 // Play one line out of a recording. Lines sit about 0.27 s apart, so take some of the silence on both sides:
 // phones disagree by about 0.05 s on where a file starts, and a tight cut loses the first or last letter.
 const PAD = .115;
@@ -88,12 +92,13 @@ function playPart(ctx, buf, start, dur, { rate = 1, wait = 0 } = {}) {
 }
 const hush = () => { turn++; try { playing?.stop(); } catch {} playing = null; synth?.cancel(); };
 function voice() { const score = v => (/es[-_](US|MX|419)/i.test(v.lang) ? 4 : 0) + (/google|natural|premium|enhanced|siri|paulina/i.test(v.name) ? 3 : 0) - (/eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley/i.test(v.name) ? 5 : 0); return [...voices].sort((a, b) => score(b) - score(a))[0]; }
-async function speak(text, rate = 1) {
+async function speak(text, rate = 1, again) {
   if (!S.audio) return; hush(); const mine = turn, at = lineOf(text), slowly = rate < 1 || S.slow;
   try {
     const ctx = sound(), buf = await load(at[0] + (slowly ? "s" : "")); if (mine !== turn) return;
     const wait = Math.max(0, 420 - (performance.now() - rang)) / 1000;
     playPart(ctx, buf, at[slowly ? 3 : 1], at[slowly ? 4 : 2], { wait });
+    const clock = ctx.currentTime; setTimeout(() => { if (mine === turn && ctx === ac && !again && !listening && !document.hidden && ctx.currentTime === clock) { renew(); speak(text, rate, true); } }, 700); // stuck: try once with a new output
   } catch { if (mine !== turn) return; const v = voice(); if (v) { const u = new SpeechSynthesisUtterance(text.split("/")[0]); u.voice = v; u.lang = v.lang; u.rate = .92 * rate; synth.speak(u); } }
 }
 const lengthOf = text => (lineOf(text)?.[S.slow ? 4 : 2] || 1) * 1000 + PAD * 2000;
