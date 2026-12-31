@@ -10,7 +10,7 @@
 }
 :root[data-theme="light"] { color-scheme: light; } :root[data-theme="dark"] { color-scheme: dark; }
 * { box-sizing: border-box; }
-html { background: light-dark(#9AD6E6, #3B2A3C); }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: manipulation; background: light-dark(#9AD6E6, #3B2A3C); }
 body { overflow-x: clip; margin: 0; color: var(--on); font: 400 17px/1.5 Archivo, "Segoe UI", system-ui, sans-serif; min-height: 100vh; }
 h1, h2, h3, p { margin: 0; } h1, h2, h3 { font-stretch: 118%; font-weight: 850; line-height: 1.04; letter-spacing: -.02em; text-wrap: balance; }
 h1 { font-size: clamp(2.1rem, 4.5vw, 4.1rem); } h2 { font-size: clamp(1.6rem, 3vw, 2.3rem); } h3 { font-size: 1.2rem; line-height: 1.2; }
@@ -126,3 +126,7 @@ form.stack { width: 100%; } .note:empty { display: none; } .code { letter-spacin
 .script { display: grid; gap: 8px; margin: 4px 0; } .script small { display: block; color: var(--ink-2); }
 .reel { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 24px 14px; margin-top: 22px; } .film { padding: 0 0 12px; border: 0; border-radius: 12px; overflow: hidden; text-align: start; background: var(--tile); color: var(--ink); box-shadow: 0 6px 0 var(--tile-side); display: grid; align-content: start; }
 .film .art { aspect-ratio: 16 / 10; height: auto; margin-bottom: 9px; } .film .eyes { animation: none; } .film b, .film small { padding: 0 12px; line-height: 1.25; } .film small { color: var(--ink-2); }
+
+/* Two quick taps must not zoom the page (pinching still works), and on phones a new question fades in without swinging toward you. */
+button, a, input, select, label, summary, .slab, .study { touch-action: manipulation; }
+@media (max-width: 760px) { .slab:not(.flip) { animation: appear .18s ease-out both; } } @keyframes appear { from { opacity: 0; } }

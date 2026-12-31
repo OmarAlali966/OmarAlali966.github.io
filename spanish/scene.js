@@ -110,7 +110,11 @@ const World = (() => {
     sun.color.set(night ? "#FF9A6E" : "#FFF0D2"); sun.intensity = night ? 1.1 : 2.9; glow.intensity = night ? 38 : 0; mirror(); wake();
   }
   function mirror() { if (!cube || !ball) return; ball.visible = false; cube.position.copy(ball.position); cube.update(renderer, scene); ball.visible = true; }
-  function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, ratio)); renderer.setSize(w, h, false); cam.aspect = w / h; aim(); wake(); }
+  // On a touch screen the browser bar and the keyboard change the height all the time. Keep the tallest height
+  // seen at this width, so the courtyard does not rescale between questions.
+  let VW = 0, VH = 0; const touch = matchMedia("(pointer: coarse)");
+  function measure() { const same = touch.matches && innerWidth === VW, h = same ? Math.max(VH, innerHeight) : innerHeight, changed = innerWidth !== VW || h !== VH; VW = innerWidth; VH = h; canvas.style.height = touch.matches ? h + "px" : ""; return changed; }
+  function resize(e) { if (!measure() && e?.type === "resize") return; const w = VW, h = VH; renderer.setPixelRatio(Math.min(devicePixelRatio, ratio)); renderer.setSize(w, h, false); cam.aspect = w / h; aim(); wake(); }
 
   // Camera place for each kind of page
   function aim(jump) {
@@ -139,7 +143,7 @@ const World = (() => {
     if (falling) { const f = falling; if ((f.wait -= dt) < 0) { f.v += Math.sin(f.a) * 11 * dt; f.a += f.v * dt; if (f.a >= Math.PI / 2) { f.a = Math.PI / 2; if (!f.hits++) f.hitGround?.(); f.v *= -.24; if (Math.abs(f.v) < .25 || f.hits > 4) falling = null; } tiles[f.i].hinge.rotation.x = -f.a; } }
     const k = still.matches ? 1 : 1 - Math.exp(-dt * 2.6), par = still.matches || phone.matches ? 0 : 1; pos.lerp(toPos, k); look.lerp(toLook, k); off[0] += (toOff[0] - off[0]) * k; off[1] += (toOff[1] - off[1]) * k;
     const goX = pos.x + mouse[0] * .55 * par, goY = pos.y - mouse[1] * .3 * par, ease = moving && last && cam.userData.set ? 1 - Math.exp(-dt * 6) : 1; cam.position.x += (goX - cam.position.x) * ease; cam.position.y += (goY - cam.position.y) * ease; cam.position.z = pos.z; cam.userData.set = true; cam.lookAt(look);
-    const w = innerWidth, h = innerHeight; cam.fov = phone.matches ? 54 : 38; cam.setViewOffset(w, h, -off[0] * w, off[1] * h, w, h);
+    const w = VW, h = VH; cam.fov = phone.matches ? 54 : 38; cam.setViewOffset(w, h, -off[0] * w, off[1] * h, w, h);
     if (!still.matches) leaves.children.forEach((f, n) => f.rotation.z = f.userData.r + Math.sin(now / 1700 + n * 1.3) * .035);
     renderer.render(scene, cam); label();
     // Pages for reading and studying hold still once the camera has arrived, to save battery.
