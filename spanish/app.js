@@ -93,6 +93,19 @@ function clack() {
   } catch {}
 }
 
+// Two rising bell notes for a right answer
+let rang = 0; const justRang = () => performance.now() - rang < 250;
+function ding() {
+  if (!S.ding || justRang()) return; rang = performance.now(); try {
+    sound(); [[784, 0], [1175, .11]].forEach(([hz, at]) => {
+      const t = ac.currentTime + at, g = ac.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.22, t + .012); g.gain.exponentialRampToValueAtTime(.001, t + .5); g.connect(ac.destination);
+      [[1, 1], [2, .25]].forEach(([k, v]) => { const o = ac.createOscillator(), p = ac.createGain(); o.frequency.value = hz * k; p.gain.value = v; o.connect(p).connect(g); o.start(t); o.stop(t + .55); });
+    });
+  } catch {}
+}
+// Let the chime ring first, then say the line, unless something else has started
+function speakAfter(text) { if (!justRang()) return speak(text); hush(); const mine = turn; setTimeout(() => { if (mine === turn) speak(text); }, 420); }
+
 // ---------- domino tiles ----------
 const CHAIN = dominoChain(), PIPS = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
 function domino(a, b, cls = "") {
@@ -142,14 +155,14 @@ function aboutLesson(i) {
     : h("p.soft", null, `Opens after lesson ${i}.`));
 }
 function settings() {
-  const check = (k, t) => h("label.field", null, h("input", { type: "checkbox", checked: S[k], onchange: e => { S[k] = e.target.checked; save(); if (k === "clack") clack(); } }), t);
+  const check = (k, t) => h("label.field", null, h("input", { type: "checkbox", checked: S[k], onchange: e => { S[k] = e.target.checked; save(); if (k === "clack") clack(); if (k === "ding") ding(); } }), t);
   let sure = false; const reset = btn("Start over from zero", () => {
     if (!sure) { sure = true; reset.textContent = "Tap again to erase all progress"; setTimeout(() => { sure = false; reset.textContent = "Start over from zero"; }, 5000); return; }
     S = { ...blank(), epoch: Date.now() }; C = {}; picked = null; save(); for (let i = 0; i < 7; i++) dirty.add("cards-" + i); route();
   }, "link");
   return h("details.set", null, h("summary", null, "Settings"), h("div.panel.stack", null,
     h("label.field", null, "Pace", h("select", { onchange: e => { S.pace = e.target.value; save(); route(); } }, [["light", "Light: 1 lesson, up to 20 reviews"], ["steady", "Steady: 1 lesson, up to 40 reviews"], ["fast", "Fast: 2 lessons, up to 60 reviews"]].map(([v, t]) => h("option", { value: v, selected: S.pace === v }, t)))),
-    check("audio", "Spanish audio (turn off when you cannot listen)"), check("clack", "Domino sound"), reset));
+    check("audio", "Spanish audio (turn off when you cannot listen)"), check("ding", "Chime for right answers"), check("clack", "Domino sound"), reset));
 }
 
 // ---------- study ----------
@@ -187,13 +200,13 @@ function step() {
   STEP[it.t](it, ask, ans); (ans.querySelector("input") || main).focus({ preventScroll: true });
 }
 function after(ans, ok, { say, answer, note, extra, undo } = {}) {
-  const go = btn("Continue", next, "btn go"); clack();
+  const go = btn("Continue", next, "btn go"); if (ok) ding(); if (!justRang()) clack();
   const box = h("div.after", { role: "status" }, h("p.verdict." + (ok == null ? "" : ok ? "good" : "bad"), null, ok == null ? "" : ok ? ["Right", "¡Eso es!", "¡Muy bien!"][Math.floor(Math.random() * 3)] : cur.kind === "test" ? "Not yet." : "Not yet. It will come back soon."), answer && h("p.line", { lang: "es" }, answer), note && h("p", null, note), extra, h("div.row", null, go, say && listen(say, "Listen again"), undo));
-  if (ok == null) box.firstChild.remove(); ans.append(box); if (say) speak(say); go.focus({ preventScroll: true }); go.scrollIntoView({ block: "nearest" });
+  if (ok == null) box.firstChild.remove(); ans.append(box); if (say) speakAfter(say); go.focus({ preventScroll: true }); go.scrollIntoView({ block: "nearest" });
 }
 // Buttons 1, 2, 3… with the right one marked after the tap
 function options(ans, list, right, done, lang) {
-  const all = list.map(t => h("button.opt", { type: "button", lang, "data-k": "", onclick: () => { all.forEach(b => { b.disabled = true; b.removeAttribute("data-k"); if (b.textContent === right) b.classList.add("right"); else if (b === me(t)) b.classList.add("wrong"); }); done(t === right, t); } }, t)), me = t => all[list.indexOf(t)];
+  const all = list.map(t => h("button.opt", { type: "button", lang, "data-k": "", onclick: () => { all.forEach(b => { b.disabled = true; b.removeAttribute("data-k"); if (b.textContent === right) b.classList.add("right"); else if (b === me(t)) b.classList.add("wrong"); }); if (t === right) ding(); done(t === right, t); } }, t)), me = t => all[list.indexOf(t)];
   ans.append(h("div.opts", null, all));
 }
 function decoys(id, key, n) {
