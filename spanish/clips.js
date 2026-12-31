@@ -102,12 +102,12 @@ function clipPlayer(c, only) {
     hush(); const mine = turn, gone = () => mine !== turn || !box.isConnected; box.classList.add("playing"); cap.textContent = ""; let bufs = null;
     if (S.audio) try { const ctx = sound(); bufs = await Promise.race([Promise.all(lines.map(x => { const at = lineOf(x.es); return load(at[0] + (x.who === "A" ? "s" : "")); })), sleep(9000).then(() => { throw 0; })]); if (ctx.state !== "running") await Promise.race([ctx.resume(), sleep(500)]); } catch { bufs = null; }
     if (gone()) return box.classList.remove("playing");
-    const long = lines.map(x => { const at = lineOf(x.es); return (x.who === "A" ? at[4] / HIGH : at[2]) * 1000 + 260; }), total = long.reduce((a, b) => a + b, 500);
+    const long = lines.map(x => { const at = lineOf(x.es); return (x.who === "A" ? at[4] / HIGH : at[2]) * 1000 + 330; }), total = long.reduce((a, b) => a + b, 500);
     bar.style.transition = "none"; bar.style.width = "0"; bar.offsetWidth; bar.style.transition = `width ${total}ms linear`; bar.style.width = "100%";
     shot(null); await sleep(only == null ? 350 : 100);
     for (let i = 0; i < lines.length; i++) {
       if (gone()) break; const x = lines[i], at = lineOf(x.es); shot(x.who);
-      if (bufs) { const s = ac.createBufferSource(), her = x.who === "A"; s.buffer = bufs[i]; s.playbackRate.value = her ? HIGH : 1; s.connect(ac.destination); s.start(0, at[her ? 3 : 1], at[her ? 4 : 2]); playing = s; }
+      if (bufs) { const her = x.who === "A"; playPart(sound(), bufs[i], at[her ? 3 : 1], at[her ? 4 : 2], { rate: her ? HIGH : 1 }); }
       else cap.textContent = x.es; // no sound: show the words instead
       await sleep(long[i] - 200); art.querySelectorAll(".who").forEach(g => g.classList.remove("talk")); await sleep(200);
     }

@@ -69,21 +69,32 @@ const lineOf = text => VOICE[text.split("/")[0].trim().toLowerCase()], canSpeak 
 // iPhones mute web audio when the ring switch is on silent, unless the page says it plays media. The microphone needs its own mode.
 const audioMode = m => { try { if (navigator.audioSession && navigator.audioSession.type !== m) navigator.audioSession.type = m; } catch {} };
 const sound = () => { if (!listening) audioMode("playback"); ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== "running") ac.resume().catch(() => {}); return ac; };
-let listening = false;
+let listening = false, stale = false;
+// After the microphone, an iPhone can keep the old sound output at the wrong speed, so make a new one at the next tap.
+function renew() { stale = false; const old = ac; ac = null; hush(); try { old?.close(); } catch {} }
 // Phones only allow sound after a touch, and pause it after a call or the lock screen: wake it on every tap.
-for (const t of ["touchend", "click"]) document.addEventListener(t, () => { if (S.audio && !listening) sound(); }, { capture: true, passive: true });
+for (const t of ["touchend", "click"]) document.addEventListener(t, () => { if (listening) return; if (stale) renew(); if (S.audio) sound(); }, { capture: true, passive: true });
 const load = name => files[name] ||= fetch("spanish/audio/hugo/" + name + ".mp4").then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(b => sound().decodeAudioData(b)).catch(e => { delete files[name]; throw e; });
+// Play one line out of a recording. Lines sit about 0.27 s apart, so take some of the silence on both sides:
+// phones disagree by about 0.05 s on where a file starts, and a tight cut loses the first or last letter.
+const PAD = .115;
+function playPart(ctx, buf, start, dur, { rate = 1, wait = 0 } = {}) {
+  const from = Math.max(0, start - PAD), len = Math.min(buf.duration - from, start + dur + PAD - from), t = ctx.currentTime + wait, s = ctx.createBufferSource(), g = ctx.createGain(), end = t + len / rate;
+  s.buffer = buf; s.playbackRate.value = rate; s.connect(g).connect(ctx.destination);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + .01); g.gain.setValueAtTime(1, end - .015); g.gain.linearRampToValueAtTime(0, end);
+  s.start(t, from, len); playing = s; return len / rate;
+}
 const hush = () => { turn++; try { playing?.stop(); } catch {} playing = null; synth?.cancel(); };
 function voice() { const score = v => (/es[-_](US|MX|419)/i.test(v.lang) ? 4 : 0) + (/google|natural|premium|enhanced|siri|paulina/i.test(v.name) ? 3 : 0) - (/eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley/i.test(v.name) ? 5 : 0); return [...voices].sort((a, b) => score(b) - score(a))[0]; }
 async function speak(text, rate = 1) {
-  if (!S.audio) return; hush(); const mine = turn, at = lineOf(text), slowly = rate < 1;
+  if (!S.audio) return; hush(); const mine = turn, at = lineOf(text), slowly = rate < 1 || S.slow;
   try {
     const ctx = sound(), buf = await load(at[0] + (slowly ? "s" : "")); if (mine !== turn) return;
     const wait = Math.max(0, 420 - (performance.now() - rang)) / 1000;
-    const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination); s.start(wait && ctx.currentTime + wait, at[slowly ? 3 : 1], at[slowly ? 4 : 2]); playing = s;
+    playPart(ctx, buf, at[slowly ? 3 : 1], at[slowly ? 4 : 2], { wait });
   } catch { if (mine !== turn) return; const v = voice(); if (v) { const u = new SpeechSynthesisUtterance(text.split("/")[0]); u.voice = v; u.lang = v.lang; u.rate = .92 * rate; synth.speak(u); } }
 }
-const lengthOf = text => (lineOf(text)?.[2] || 1) * 1000;
+const lengthOf = text => (lineOf(text)?.[S.slow ? 4 : 2] || 1) * 1000 + PAD * 2000;
 const speaker = () => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 20 20"); s.setAttribute("aria-hidden", "true"); const p = document.createElementNS(s.namespaceURI, "path"); p.setAttribute("d", "M2 7h4l5-4v14l-5-4H2zM13 6.5a5 5 0 0 1 0 7v-2a3 3 0 0 0 0-3zM14.5 3.5a9 9 0 0 1 0 13v-2a7 7 0 0 0 0-9z"); s.append(p); return s; };
 const listen = (text, label = "Listen") => canSpeak() ? h("button.play", { type: "button", onclick: () => speak(text) }, speaker(), label) : null;
 const slow = text => canSpeak() ? h("button.play", { type: "button", onclick: () => speak(text, .7) }, "Slower") : null;
@@ -156,14 +167,14 @@ function aboutLesson(i) {
     : h("p.soft", null, `Opens after lesson ${i}.`));
 }
 function settings() {
-  const check = (k, t) => h("label.field", null, h("input", { type: "checkbox", checked: S[k], onchange: e => { S[k] = e.target.checked; save(); if (k === "clack") clack(); if (k === "ding") ding(); } }), t);
+  const check = (k, t) => h("label.field", null, h("input", { type: "checkbox", checked: S[k], onchange: e => { S[k] = e.target.checked; save(); if (k === "clack") clack(); if (k === "ding") ding(); if (k === "slow") speak("Buenas tardes. Quiero un café, por favor."); } }), t);
   let sure = false; const reset = btn("Start over from zero", () => {
     if (!sure) { sure = true; reset.textContent = "Tap again to erase all progress"; setTimeout(() => { sure = false; reset.textContent = "Start over from zero"; }, 5000); return; }
     S = { ...blank(), epoch: Date.now() }; C = {}; picked = null; save(); for (let i = 0; i < 7; i++) dirty.add("cards-" + i); route();
   }, "link");
   return h("details.set", null, h("summary", null, "Settings"), h("div.panel.stack", null,
     h("label.field", null, "Pace", h("select", { onchange: e => { S.pace = e.target.value; save(); route(); } }, [["light", "Light: 1 lesson, up to 20 reviews"], ["steady", "Steady: 1 lesson, up to 40 reviews"], ["fast", "Fast: 2 lessons, up to 60 reviews"]].map(([v, t]) => h("option", { value: v, selected: S.pace === v }, t)))),
-    check("audio", "Spanish audio (turn off when you cannot listen)"), check("ding", "Chime for right answers"), check("clack", "Domino sound"), reset));
+    check("audio", "Spanish audio (turn off when you cannot listen)"), check("slow", "Slower voice"), check("ding", "Chime for right answers"), check("clack", "Domino sound"), reset));
 }
 
 // ---------- study ----------
@@ -291,7 +302,7 @@ const STEP = {
       const stop = wait => { try { r.stop(); } catch {} clearTimeout(quiet); quiet = setTimeout(end, wait); };
       const end = () => {
         if (over) return; over = true; live = null; clearTimeout(quiet); clearTimeout(limit); try { r.abort(); } catch {}
-        listening = false; audioMode("playback"); if (!out.isConnected) return;
+        listening = false; stale = true; audioMode("playback"); if (!out.isConnected) return;
         mic.classList.remove("live"); mic.textContent = "Try again";
         if (!best) return tell(problem || "I did not hear anything. Tap the button, wait for “Listening”, then speak.");
         paint(best.words);
