@@ -58,7 +58,7 @@ async function connect() {
   clearTimeout(slow); loaded();
 }
 let isLoaded = hadLocal; function loaded() { if (!isLoaded) { isLoaded = true; if (!cur) route(); } }
-document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); else if (ready) { if (dirty.size) flush(); else pull().catch(() => {}); if (!cur && location.hash.slice(1) !== "words") route(); } });
+document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); else if (ready) { if (dirty.size) flush(); else pull().catch(() => {}); if (!cur && !["words", "town"].includes(location.hash.slice(1))) route(); } });
 
 // ---------- sound ----------
 // Every line is a recording of Hugo, a Mexican Spanish AI voice from elevenlabs.io (audio/hugo/, listed in voice.js), so it sounds the same on every device.
@@ -161,7 +161,7 @@ function pageToday() {
     return h("button", { type: "button", style: `grid-row:${row + 1};grid-column:${back ? cols - c : c + 1}`, "aria-pressed": String(i === sel), "aria-label": `Lesson ${i + 1}, ${COURSE[i].title}${state === "done" ? ", finished" : state ? ", next" : ""}`, onclick: () => { picked = i; cells.forEach((x, k) => x.setAttribute("aria-pressed", String(k === i))); about.replaceChildren(aboutLesson(i)); } }, back ? domino(b, a, state) : domino(a, b, state));
   });
   chain.append(...cells); about.append(aboutLesson(sel));
-  show(stage(p.title, p.text, h("div.row", null, btn(p.label, p.go, "btn go big")), h("p.facts", null, `${hi}${ACCOUNT.name ? ", " + ACCOUNT.name : ""}. ${S.done.length} of 28 tiles laid, ${plural(words, "word")} in memory${st ? ", " + plural(st, "day") + " in a row" : ""}.`)),
+  show(stage(p.title, p.text, h("div.row", null, btn(p.label, p.go, "btn go big"), btn("Walk around town", () => { location.hash = "town"; }, "btn big")), h("p.facts", null, `${hi}${ACCOUNT.name ? ", " + ACCOUNT.name : ""}. ${S.done.length} of 28 tiles laid, ${plural(words, "word")} in memory${st ? ", " + plural(st, "day") + " in a row" : ""}.`)),
     floor(h("h2", null, "Your table"), h("p.soft", null, "Each finished lesson lays one tile. Tap a tile to look inside."), chain, about, settings()));
   World.onpick = i => { cells[i].click(); about.scrollIntoView({ behavior: still.matches ? "auto" : "smooth", block: "center" }); };
 }
@@ -388,7 +388,7 @@ function pageWords() {
   const list = h("div.panel.list"), draw = q => { q = loose(q); const f = Object.values(WORDS).filter(w => !q || loose(w.all).includes(q) || loose(w.en).includes(q)); list.replaceChildren(...f.map(w => { const c = C[w.id]; return h("div.w", null, canSpeak() ? h("button.play.icon", { type: "button", "aria-label": "Listen to " + w.es, onclick: () => speak(w.es) }, speaker()) : h("span"), h("b", { lang: "es" }, w.all.split("/").join(" or ")), h("span", null, w.en), h("span.state", null, !c ? "Lesson " + (w.l + 1) : c[1] < 4 ? "New" : c[1] < 21 ? "Growing" : "Strong")); })); if (!f.length) list.append(h("p", null, "No word matches. Try fewer letters.")); };
   show(stage("Words", "Every word in the course. Strong means you should still know it in three weeks.", h("input", { type: "search", placeholder: "Search Spanish or English", "aria-label": "Search words", oninput: e => draw(e.target.value) })), floor(list)); draw("");
 }
-function pageRules() { show(stage("Rules", "One rule per lesson. Open any of them whenever you need it."), floor(h("div.rules", null, COURSE.map((L, i) => h("details.panel", { open: S.done.includes(i) && i === S.done.at(-1) }, h("summary", null, h("b", null, `${i + 1}. ${L.rule.name}`)), ruleBody(L.rule)))))); }
+function pageRules() { show(stage("Rules", "One rule per lesson. Open any of them whenever you need it."), floor(h("div.rules", null, COURSE.map((L, i) => h("details.panel", { open: S.done.includes(i) && i === S.done.at(-1) }, h("summary", null, h("b", null, `${i + 1}. ${L.rule.name}`)), ruleBody(L.rule)))), h("p", { style: "margin-top:26px" }, h("a", { href: "#how" }, "How this method works")))); }
 function pageHow() {
   const a = (t, u) => h("a", { href: u, target: "_blank", rel: "noopener" }, t), sec = (t, ...x) => h("section", null, h("h2", null, t), ...x.map(y => h("p", null, y)));
   show(stage("How it works", "Five ideas from memory research do the work. You only press the button."), floor(h("div.how", null,
@@ -436,12 +436,12 @@ function pageAccount() {
 // ---------- routing and keys ----------
 function route() {
   const r = location.hash.slice(1) || "today"; if (r === "study" && !cur && !reopen()) { location.replace("#today"); return; }
-  if (r !== "study") { cur = null; keepOpen(); hush(); } document.body.classList.toggle("studying", r === "study");
+  if (r !== "study") { cur = null; keepOpen(); hush(); } document.body.classList.toggle("studying", r === "study" || r === "town");
   document.querySelectorAll("nav a").forEach(a => a.getAttribute("href") === "#" + r ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   world(r === "study" ? "study" : r === "today" ? "today" : "page", r === "study" ? cur.l : undefined);
-  document.body.classList.toggle("short", r !== "today" && r !== "study");
+  document.body.classList.toggle("short", r !== "today" && r !== "study" && r !== "town");
   if (r === "study") return step(); if (!isLoaded) return show(h("p.lead", null, "Getting your progress…"));
-  ({ today: pageToday, clips: pageClips, cards: pageCards, words: pageWords, rules: pageRules, how: pageHow, account: pageAccount }[r] || pageToday)();
+  ({ today: pageToday, town: pageTown, clips: pageClips, cards: pageCards, words: pageWords, rules: pageRules, how: pageHow, account: pageAccount }[r] || pageToday)();
 }
 addEventListener("hashchange", () => { route(); scrollTo(0, 0); });
 addEventListener("keydown", e => { if (!cur || e.target.matches("input") || e.metaKey || e.ctrlKey || e.altKey) return; const k = +e.key; if (k >= 1 && k <= 9) main.querySelectorAll("[data-k]")[k - 1]?.click(); else if (e.key === " " && !e.target.matches("button")) { const f = main.querySelector("[data-flip]"); if (f) { e.preventDefault(); f.click(); } } });

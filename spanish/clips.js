@@ -85,7 +85,8 @@ const ART = (() => {
     return back + P("M-44 122C-44 68-28 54 0 54S44 68 44 122Z", top) + P("M-9 22H9V52Q0 62-9 52Z", skin) + O(0, 0, 23, skin, 27) + P("M-24-4C-24-34 24-36 24-4C16-10 8-20 2-22C-6-14-16-8-24-4Z", hair) + O(-23, 10, 3, "#FFD257") + O(23, 10, 3, "#FFD257") + face(skin, hair); }
   function him(k) { const [skin, hair, top, beard] = HIM[k % HIM.length];
     return P("M-50 122C-50 70-32 54 0 54S50 70 50 122Z", top) + P("M-11 20H11V52Q0 64-11 52Z", skin) + O(-24, 1, 4.5, skin, 6) + O(24, 1, 4.5, skin, 6) + O(0, 0, 24, skin, 28) + (beard ? P("M-24 2C-24 40 24 40 24 2C20 12 14 7 0 7S-20 12-24 2Z", hair) + O(0, 14, 9.5, skin, 7) : "") + P("M-25-4C-30-40 30-40 25-4C22-14 18-18 0-18S-22-14-25-4Z", hair) + face(skin, hair); }
-  return c => { const [l, , , place] = CLIPS[c]; return `<svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g class="cam">${BG[place]()}<g transform="translate(98 90)"><g class="who A">${her(l)}</g></g><g transform="translate(222 90)"><g class="who B">${him(l)}</g></g></g></svg>`; };
+  const draw = c => { const [l, , , place] = CLIPS[c]; return `<svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g class="cam">${BG[place]()}<g transform="translate(98 90)"><g class="who A">${her(l)}</g></g><g transform="translate(222 90)"><g class="who B">${him(l)}</g></g></g></svg>`; };
+  return Object.assign(draw, { BG, her, him }); // the town uses the same people and places
 })();
 
 // ---------- player ----------
