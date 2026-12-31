@@ -79,7 +79,8 @@ async function speak(text, rate = 1) {
   if (!S.audio) return; hush(); const mine = turn, at = lineOf(text), slowly = rate < 1;
   try {
     const ctx = sound(), buf = await load(at[0] + (slowly ? "s" : "")); if (mine !== turn) return;
-    const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination); s.start(0, at[slowly ? 3 : 1], at[slowly ? 4 : 2]); playing = s;
+    const wait = Math.max(0, 420 - (performance.now() - rang)) / 1000;
+    const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination); s.start(wait && ctx.currentTime + wait, at[slowly ? 3 : 1], at[slowly ? 4 : 2]); playing = s;
   } catch { if (mine !== turn) return; const v = voice(); if (v) { const u = new SpeechSynthesisUtterance(text.split("/")[0]); u.voice = v; u.lang = v.lang; u.rate = .92 * rate; synth.speak(u); } }
 }
 const lengthOf = text => (lineOf(text)?.[2] || 1) * 1000;
@@ -94,17 +95,17 @@ function clack() {
 }
 
 // Two rising bell notes for a right answer
-let rang = 0; const justRang = () => performance.now() - rang < 250;
-function ding() {
+let rang = -1e4; const justRang = () => performance.now() - rang < 250;
+async function ding() {
   if (!S.ding || justRang()) return; rang = performance.now(); try {
-    sound(); [[784, 0], [1175, .11]].forEach(([hz, at]) => {
-      const t = ac.currentTime + at, g = ac.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.22, t + .012); g.gain.exponentialRampToValueAtTime(.001, t + .5); g.connect(ac.destination);
-      [[1, 1], [2, .25]].forEach(([k, v]) => { const o = ac.createOscillator(), p = ac.createGain(); o.frequency.value = hz * k; p.gain.value = v; o.connect(p).connect(g); o.start(t); o.stop(t + .55); });
+    sound(); if (ac.state !== "running") await Promise.race([ac.resume(), new Promise(r => setTimeout(r, 600))]); // right after the microphone, sound needs a moment to come back
+    rang = performance.now();
+    [[784, 0], [1175, .11]].forEach(([hz, at]) => {
+      const t = ac.currentTime + .01 + at, g = ac.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.42, t + .012); g.gain.exponentialRampToValueAtTime(.001, t + .55); g.connect(ac.destination);
+      [[1, 1], [2, .25]].forEach(([k, v]) => { const o = ac.createOscillator(), p = ac.createGain(); o.frequency.value = hz * k; p.gain.value = v; o.connect(p).connect(g); o.start(t); o.stop(t + .6); });
     });
   } catch {}
 }
-// Let the chime ring first, then say the line, unless something else has started
-function speakAfter(text) { if (!justRang()) return speak(text); hush(); const mine = turn; setTimeout(() => { if (mine === turn) speak(text); }, 420); }
 
 // ---------- domino tiles ----------
 const CHAIN = dominoChain(), PIPS = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
@@ -202,7 +203,7 @@ function step() {
 function after(ans, ok, { say, answer, note, extra, undo } = {}) {
   const go = btn("Continue", next, "btn go"); if (ok) ding(); if (!justRang()) clack();
   const box = h("div.after", { role: "status" }, h("p.verdict." + (ok == null ? "" : ok ? "good" : "bad"), null, ok == null ? "" : ok ? ["Right", "¡Eso es!", "¡Muy bien!"][Math.floor(Math.random() * 3)] : cur.kind === "test" ? "Not yet." : "Not yet. It will come back soon."), answer && h("p.line", { lang: "es" }, answer), note && h("p", null, note), extra, h("div.row", null, go, say && listen(say, "Listen again"), undo));
-  if (ok == null) box.firstChild.remove(); ans.append(box); if (say) speakAfter(say); go.focus({ preventScroll: true }); go.scrollIntoView({ block: "nearest" });
+  if (ok == null) box.firstChild.remove(); ans.append(box); if (say) speak(say); go.focus({ preventScroll: true }); go.scrollIntoView({ block: "nearest" });
 }
 // Buttons 1, 2, 3… with the right one marked after the tap
 function options(ans, list, right, done, lang) {
@@ -243,7 +244,7 @@ const STEP = {
       if (b.key === "es") speak(WORDS[b.id_].es);
       if (a === b) { b.setAttribute("aria-pressed", "false"); a = null; return; }
       if (!a || a.key === b.key) { a?.setAttribute("aria-pressed", "false"); a = b; b.setAttribute("aria-pressed", "true"); return; }
-      if (a.id_ === b.id_) { [a, b].forEach(x => { x.setAttribute("aria-pressed", "false"); x.disabled = true; x.classList.add("gone"); }); clack(); if (!--left) { record(true, 3, false); after(ans, true, { note: slips ? plural(slips, "slip") + " along the way." : "No slips." }); } } else { slips++; a.setAttribute("aria-pressed", "false"); const x = b; x.classList.add("wrong"); setTimeout(() => x.classList.remove("wrong"), 500); }
+      if (a.id_ === b.id_) { [a, b].forEach(x => { x.setAttribute("aria-pressed", "false"); x.disabled = true; x.classList.add("gone"); }); ding(); if (!justRang()) clack(); if (!--left) { record(true, 3, false); after(ans, true, { note: slips ? plural(slips, "slip") + " along the way." : "No slips." }); } } else { slips++; a.setAttribute("aria-pressed", "false"); const x = b; x.classList.add("wrong"); setTimeout(() => x.classList.remove("wrong"), 500); }
       a = null;
     };
     const L = shuffle(it.ids).map(i => cell(i, "es")), R = shuffle(it.ids).map(i => cell(i, "en")); ans.append(h("div.pairs", null, L.map((x, i) => [x, R[i]])));
@@ -310,7 +311,7 @@ const STEP = {
   card(it, ask, ans) {
     const w = WORDS[it.id], due = it.rid && !it.again; ask.append(h("p.task", null, "Say the answer first, then flip"), h("p.word", { lang: it.rev ? "en" : "es" }, it.rev ? w.en : w.es), !it.rev && listen(w.es)); if (!it.rev) speak(w.es);
     const flip = h("button.btn.go", { type: "button", "data-flip": "", onclick: () => {
-      flip.remove(); clack(); const slab = ans.closest(".slab"); slab.classList.add("flip"); if (it.rev) speak(w.es); const mark = g => { record(g > 1, g); next(); }, old = C[it.id];
+      flip.remove(); clack(); const slab = ans.closest(".slab"); slab.classList.add("flip"); if (it.rev) speak(w.es); const mark = g => { if (g > 1) ding(); record(g > 1, g); next(); }, old = C[it.id];
       const g = (due ? [[1, "Forgot"], [2, "Hard"], [3, "Good"], [4, "Easy"]] : [[1, "Again"], [3, "Got it"]]).map(([n, t]) => h("button.opt", { type: "button", "data-k": "", onclick: () => mark(n) }, t, due && h("small", null, intervalText(rate(old, n)[0] - Date.now()))));
       ans.append(h("p.word", { lang: it.rev ? "es" : "en", style: "text-align:center" }, it.rev ? w.es : w.en), h("p.hook", null, w.hook), it.rev && listen(w.es), h("div.grades" + (due ? "" : ".two"), null, g)); g[due ? 2 : 1].focus({ preventScroll: true });
     } }, "Flip the card"); ans.append(flip); setTimeout(() => flip.focus({ preventScroll: true }));
