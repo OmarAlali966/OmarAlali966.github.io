@@ -214,12 +214,13 @@ function decoys(id, key, n) {
   const w = WORDS[id], pool = [...shuffle(LESSON_WORDS[w.l]), ...shuffle(LESSON_WORDS.slice(0, w.l).flat()), ...shuffle(LESSON_WORDS[w.l + 1] || [])], out = [w[key]];
   for (const x of pool) { const v = WORDS[x][key]; if (out.length <= n && !out.includes(v)) out.push(v); } return shuffle(out);
 }
-const typeBox = (ans, onSubmit) => {
+// Only the special letters this word really has. Offering all of them made people think every word needs one.
+const typeBox = (ans, word, onSubmit) => {
   const input = h("input.typed", { type: "text", lang: "es", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "aria-label": "Your answer in Spanish" });
   const form = h("form.opts", { onsubmit: e => { e.preventDefault(); if (form.done) return; form.done = true; input.disabled = true; bar.remove(); row.remove(); onSubmit(input.value); } }, input);
-  const bar = h("div.accents", { "aria-label": "Accents" }, [..."áéíóúñü"].map(c => h("button", { type: "button", "aria-label": "Insert " + c, onmousedown: e => e.preventDefault(), onclick: () => { input.setRangeText(c, input.selectionStart, input.selectionEnd, "end"); input.focus(); } }, c)));
+  const bar = h("div.accents", { "aria-label": "Accents" }, [..."áéíóúñü"].filter(c => word.all.toLowerCase().includes(c)).map(c => h("button", { type: "button", "aria-label": "Insert " + c, onmousedown: e => e.preventDefault(), onclick: () => { input.setRangeText(c, input.selectionStart, input.selectionEnd, "end"); input.focus(); } }, c)));
   const row = h("div.row", null, h("button.btn.go", { type: "submit" }, "Check"), btn("I don’t know", () => { input.value = ""; form.requestSubmit(); }));
-  form.append(bar, row); ans.append(form);
+  if (bar.children.length) form.append(bar); form.append(row); ans.append(form);
 };
 function builder(it, ask, ans, dictate) {
   const { es, en } = parse.sent(it.l, it.k), names = /^(Omar|Ana|Miami|Arabia|Riad)$/, toks = es.replace(/[¿?¡!.,…;:]/g, "").split(/\s+/).map((t, i) => i || names.test(t) ? t : t.toLowerCase());
@@ -304,7 +305,7 @@ const STEP = {
   },
   type(it, ask, ans) {
     const w = WORDS[it.id]; ask.append(h("p.task", null, "Write it in Spanish"), h("p.word", null, w.en));
-    typeBox(ans, v => { const r = checkWord(v, w), ok = r.grade > 1; record(ok, r.grade);
+    typeBox(ans, w, v => { const r = checkWord(v, w), ok = r.grade > 1; record(ok, r.grade);
       const u = cur.undo, undo = !ok && v.trim() && u && btn("I knew it, just a typo", () => { C[u.rid] = rate(u.old, 2); cur.missed = cur.missed.filter(x => x !== u.rid); const k = cur.q.findIndex((x, j) => j >= cur.i && x.again && x.id === it.id); if (k >= 0) cur.q.splice(k, 1); cur.ok++; save(u.rid); next(); }, "link");
       after(ans, ok, { say: w.es, answer: w.all.split("/").join(" or "), note: r.note || (ok ? "" : w.hook), undo }); });
   },
