@@ -66,7 +66,12 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) flush
 let voices = [], ac = null, playing = null, turn = 0; const files = {};
 const synth = window.speechSynthesis, loadVoices = () => { voices = synth?.getVoices().filter(v => /^es/i.test(v.lang)) || []; }; loadVoices(); synth?.addEventListener?.("voiceschanged", loadVoices);
 const lineOf = text => VOICE[text.split("/")[0].trim().toLowerCase()], canSpeak = () => S.audio;
-const sound = () => { ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== "running") ac.resume(); return ac; };
+// iPhones mute web audio when the ring switch is on silent, unless the page says it plays media. The microphone needs its own mode.
+const audioMode = m => { try { if (navigator.audioSession && navigator.audioSession.type !== m) navigator.audioSession.type = m; } catch {} };
+const sound = () => { if (!listening) audioMode("playback"); ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== "running") ac.resume().catch(() => {}); return ac; };
+let listening = false;
+// Phones only allow sound after a touch, and pause it after a call or the lock screen: wake it on every tap.
+for (const t of ["touchend", "click"]) document.addEventListener(t, () => { if (S.audio && !listening) sound(); }, { capture: true, passive: true });
 const load = name => files[name] ||= fetch("spanish/audio/hugo/" + name + ".mp4").then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(b => sound().decodeAudioData(b)).catch(e => { delete files[name]; throw e; });
 const hush = () => { turn++; try { playing?.stop(); } catch {} playing = null; synth?.cancel(); };
 function voice() { const score = v => (/es[-_](US|MX|419)/i.test(v.lang) ? 4 : 0) + (/google|natural|premium|enhanced|siri|paulina/i.test(v.name) ? 3 : 0) - (/eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley/i.test(v.name) ? 5 : 0); return [...voices].sort((a, b) => score(b) - score(a))[0]; }
@@ -155,6 +160,14 @@ function startLesson(l, redo) { const s = S.sess.lesson; if (!redo && s?.l === l
 function startReview() { begin({ kind: "review", q: reviewQueue(C, reviewsLeft()) }); }
 function startTest(l) { begin({ kind: "test", l, q: testQueue(l) }); }
 let toEnglish = true; function startPractice(ids) { begin({ kind: "practice", q: shuffle(ids).map(id => ({ p: 0, t: "card", id, rid: C[id] && C[id][0] <= endOfDay() ? id : null, free: true, rev: !toEnglish })) }); }
+// The open exercise, kept for this tab only, so a refresh comes back to the same step.
+const OPEN = KEY + ":open";
+function keepOpen() { try { if (!cur) return sessionStorage.removeItem(OPEN); const { undo, ...x } = cur; sessionStorage.setItem(OPEN, JSON.stringify(x)); } catch {} }
+function reopen() {
+  let x = null; try { x = JSON.parse(sessionStorage.getItem(OPEN)); } catch {}
+  if (!x && S.sess.lesson) x = { kind: "lesson", ...S.sess.lesson };
+  if (x && Array.isArray(x.q) && x.q.length) cur = x; return !!cur;
+}
 function keep() { if (cur?.kind === "lesson" && !cur.redo) { const { l, q, i, missed, ok, all } = cur; S.sess = { lesson: { l, q, i, missed, ok, all } }; save(); } }
 function next() { step(); window.scrollTo(0, 0); }
 // Record an answer. The place is saved right away, so closing the page loses nothing.
@@ -163,10 +176,10 @@ function record(ok, grade, scored = true) {
   if (scored) { bump("n"); if (!it.again) { cur.all++; if (ok) cur.ok++; } }
   if (!ok && scored && cur.kind !== "test") { const id = it.id || it.rid || (it.t === "drill" ? "r:" + it.l : `s:${it.l}.${it.k}`); if (id && !cur.missed.includes(id)) cur.missed.push(id); if ((it.again || 0) < 2) cur.q.splice(Math.min(cur.i + 4, cur.q.length), 0, { ...it, p: cur.q[Math.min(cur.i + 3, cur.q.length - 1)]?.p ?? it.p, again: (it.again || 0) + 1 }); }
   if (it.rid && !it.again) { const old = C[it.rid]; C[it.rid] = rate(old, grade); if (cur.kind === "review") bump("rev"); cur.undo = { rid: it.rid, old }; save(it.rid); } else if (cur.kind !== "lesson" || cur.redo) save();
-  keep();
+  keep(); keepOpen();
 }
 function step() {
-  if (!cur) return route(); if (cur.i >= cur.q.length) return finish();
+  if (!cur) return route(); keepOpen(); if (cur.i >= cur.q.length) return finish();
   const it = cur.q[cur.i], bar = h("div.bar", null, h("span", null, cur.kind === "lesson" ? `Lesson ${cur.l + 1}: ${COURSE[cur.l].title}` : { review: "Reviews", test: `Test for lesson ${cur.l + 1}`, practice: "Flashcards" }[cur.kind]), btn(cur.kind === "lesson" && !cur.redo ? "Save and stop" : "Stop", () => { cur = null; location.hash = "today"; }, "link"));
   const share = p => { const a = cur.q.filter(x => x.p === p).length, b = cur.q.slice(0, cur.i).filter(x => x.p === p).length; return a ? b / a * 100 : 0; };
   const parts = h("ol.parts", null, (cur.kind === "lesson" ? PARTS : [`${cur.i + 1} of ${cur.q.length}`]).map((n, p) => h("li", { "aria-current": it.p === p ? "step" : null }, h("i", null, h("b", { style: `width:${share(p)}%` })), n)));
@@ -241,11 +254,27 @@ const STEP = {
     const { es, en } = parse.sent(it.l, it.k), Rec = window.SpeechRecognition || window.webkitSpeechRecognition, out = h("p", { role: "status" }); ask.append(h("p.task", null, "Say it out loud, then listen and compare"), h("p.line", { lang: "es" }, es), h("p.soft", null, en));
     const done = btn("I said it", () => { record(true, 3, false); next(); }, "btn go"); let mic = null;
     if (Rec) mic = btn("Check my voice", () => {
-      const r = new Rec(); r.lang = "es-US"; r.maxAlternatives = 3; mic.disabled = true; out.textContent = "Listening…"; let heard = false;
-      r.onresult = e => { heard = true; const want = loose(es).split(" "), best = [...e.results[0]].map(a => { const g = loose(a.transcript).split(" "); return [want.filter(w => g.includes(w)).length / want.length, a.transcript]; }).sort((a, b) => b[0] - a[0])[0]; out.textContent = (best[0] >= .7 ? "Understood: " : "Not quite clear. I heard: ") + "“" + best[1] + "”"; clack(); };
-      r.onerror = e => { heard = true; if (/not-allowed|service|capture/.test(e.error)) { mic.remove(); out.textContent = "Voice checking is not available here. Listen, repeat, and compare by ear."; } else out.textContent = "I did not hear anything. Try again."; };
-      r.onend = () => { mic.disabled = false; if (!heard) out.textContent = "I did not hear anything. Try again."; }; try { r.start(); } catch { mic.disabled = false; }
+      hush(); listening = true; audioMode("play-and-record"); mic.disabled = true; done.disabled = false; out.textContent = "Listening… say it now.";
+      const r = new Rec(), want = loose(es).split(" "); let best = [0, ""], problem = "", quiet = 0, over = false;
+      r.lang = "es-MX"; r.maxAlternatives = 3; r.interimResults = true; // iPhones can be very late with a final result, so judge what has been heard so far
+      const stop = () => { try { r.stop(); } catch {} };
+      const end = () => {
+        if (over) return; over = true; clearTimeout(quiet); clearTimeout(limit); try { r.abort(); } catch {} listening = false; audioMode("playback"); mic.disabled = false; if (!out.isConnected) return;
+        out.textContent = best[1] ? (best[0] >= .7 ? "Understood: " : "Not quite clear. I heard: ") + "“" + best[1] + "”" : problem || "I did not hear anything. Tap the button, wait for “Listening”, then speak."; if (best[1]) clack();
+      };
+      const limit = setTimeout(() => { stop(); setTimeout(end, 1200); }, 9000);
+      r.onresult = e => {
+        const parts = [...e.results], said = [parts.map(x => x[0].transcript).join(" "), ...[...parts.at(-1)].map(x => x.transcript)];
+        for (const t of said) { const g = loose(t).split(" "), n = want.filter(w => g.includes(w)).length / want.length; if (t.trim() && n >= best[0]) best = [n, t.trim()]; }
+        clearTimeout(quiet); if (best[0] === 1) stop(), quiet = setTimeout(end, 600); else quiet = setTimeout(() => { stop(); setTimeout(end, 800); }, 1800);
+      };
+      r.onerror = e => {
+        problem = { "not-allowed": "The microphone is blocked. Allow the microphone for this site in your browser settings, then try again.", "service-not-allowed": "Voice checking is off on this phone. On iPhone: Settings, General, Keyboard, turn on Enable Dictation. Then open this page in Safari and try again.", "audio-capture": "No microphone was found.", network: "Voice checking needs a better internet connection. Try again.", "language-not-supported": "This browser cannot check Spanish. Listen, repeat, and compare by ear." }[e.error] || "";
+        end();
+      };
+      r.onend = end; try { r.start(); } catch { problem = "Voice checking could not start. Try again."; end(); }
     });
+    else out.textContent = "This browser cannot check your voice. Open the page in Safari or Chrome for that, or listen, repeat, and compare by ear.";
     ans.append(h("div.row", null, listen(es), slow(es), mic), out, h("div.row", null, done));
   },
   type(it, ask, ans) {
@@ -265,7 +294,7 @@ const STEP = {
 };
 const ruleBody = r => h("div.rule", null, h("p", null, r.body), h("table", null, h("tbody", null, r.table.map(([a, b]) => h("tr", null, h("td", { lang: "es" }, a), h("td", null, b))))), h("p.hook", null, r.trap));
 function finish() {
-  const c = cur, L = COURSE[c.l], misses = c.missed.filter(i => i[0] === "w"); cur = null; let head, body, tile = null;
+  const c = cur, L = COURSE[c.l], misses = c.missed.filter(i => i[0] === "w"); cur = null; keepOpen(); let head, body, tile = null;
   const learn = grade => { const ids = [...LESSON_WORDS[c.l], "r:" + c.l, ...L.sentences.map((_, k) => `s:${c.l}.${k}`)].filter(id => !C[id]); ids.forEach(id => C[id] = rate(null, grade(id))); S.done = [...new Set([...S.done, c.l])].sort((a, b) => a - b); S.sess = {}; picked = null; return ids; };
   if (c.kind === "lesson" && !c.redo) { const ids = learn(id => c.missed.includes(id) ? 1 : 2); bump("les"); bump("done"); save(...ids); tile = c.l; head = "Tile laid"; body = `You can now ${L.can}. First tries right: ${c.ok} of ${c.all}. The words come back over the next days, just before they fade.`; }
   else if (c.kind === "lesson") { bump("done"); save(); head = "Lesson repeated"; body = `First tries right: ${c.ok} of ${c.all}.`; }
@@ -337,8 +366,8 @@ function pageAccount() {
 
 // ---------- routing and keys ----------
 function route() {
-  const r = location.hash.slice(1) || "today"; if (r === "study" && !cur) { location.replace("#today"); return; }
-  if (r !== "study") { cur = null; hush(); } document.body.classList.toggle("studying", r === "study");
+  const r = location.hash.slice(1) || "today"; if (r === "study" && !cur && !reopen()) { location.replace("#today"); return; }
+  if (r !== "study") { cur = null; keepOpen(); hush(); } document.body.classList.toggle("studying", r === "study");
   document.querySelectorAll("nav a").forEach(a => a.getAttribute("href") === "#" + r ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   world(r === "study" ? "study" : r === "today" ? "today" : "page", r === "study" ? cur.l : undefined);
   document.body.classList.toggle("short", r !== "today" && r !== "study");
