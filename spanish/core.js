@@ -98,7 +98,7 @@ function rate(card, grade, now = Date.now()) {
 }
 const intervalText = ms => { const d = Math.max(1, Math.round(ms / DAY)); return d < 30 ? d + (d === 1 ? " day" : " days") : d < 365 ? Math.round(d / 30) + " mo" : (d / 365).toFixed(1) + " yr"; };
 
-const blank = () => ({ v: 1, epoch: 0, at: 0, done: [], days: {}, pace: "steady", audio: true, clack: true, ding: true, slow: false, sess: {} });
+const blank = () => ({ v: 1, epoch: 0, at: 0, done: [], days: {}, pace: "steady", audio: true, clack: true, ding: true, slow: false, loud: false, sess: {} });
 function mergeState(a, b) {
   if ((a.epoch || 0) !== (b.epoch || 0)) return { ...blank(), ...((a.epoch || 0) > (b.epoch || 0) ? a : b) }; // "start over" beats older progress
   const [n, o] = a.at >= b.at ? [a, b] : [b, a], days = { ...o.days };

@@ -66,9 +66,11 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) flush
 let voices = [], ac = null, playing = null, turn = 0; const files = {};
 const synth = window.speechSynthesis, loadVoices = () => { voices = synth?.getVoices().filter(v => /^es/i.test(v.lang)) || []; }; loadVoices(); synth?.addEventListener?.("voiceschanged", loadVoices);
 const lineOf = text => VOICE[text.split("/")[0].trim().toLowerCase()], canSpeak = () => S.audio;
-// iPhones mute web audio when the ring switch is on silent, unless the page says it plays media. The microphone needs its own mode.
+// "ambient" follows the iPhone silent switch and shows nothing at the top of the screen. "playback" is heard on silent,
+// but iPhones then show a speaker and the site name there. The person picks in Settings. The microphone needs its own mode.
+const playMode = () => S.loud ? "playback" : "ambient";
 const audioMode = m => { try { if (navigator.audioSession && navigator.audioSession.type !== m) navigator.audioSession.type = m; } catch {} };
-const sound = () => { if (!listening) audioMode("playback"); ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== "running") ac.resume().catch(() => {}); return ac; };
+const sound = () => { if (!listening) audioMode(playMode()); ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== "running") ac.resume().catch(() => {}); return ac; };
 let listening = false, stale = false;
 // After the microphone, an iPhone can keep the old sound output at the wrong speed, so make a new one at the next tap.
 function renew() { stale = false; const old = ac; ac = null; hush(); try { old?.close(); } catch {} }
@@ -167,14 +169,14 @@ function aboutLesson(i) {
     : h("p.soft", null, `Opens after lesson ${i}.`));
 }
 function settings() {
-  const check = (k, t) => h("label.field", null, h("input", { type: "checkbox", checked: S[k], onchange: e => { S[k] = e.target.checked; save(); if (k === "clack") clack(); if (k === "ding") ding(); if (k === "slow") speak("Buenas tardes. Quiero un café, por favor."); } }), t);
+  const check = (k, t) => h("label.field", null, h("input", { type: "checkbox", checked: S[k], onchange: e => { S[k] = e.target.checked; save(); if (k === "clack") clack(); if (k === "ding") ding(); if (k === "slow" || k === "loud") speak("Buenas tardes. Quiero un café, por favor."); } }), t);
   let sure = false; const reset = btn("Start over from zero", () => {
     if (!sure) { sure = true; reset.textContent = "Tap again to erase all progress"; setTimeout(() => { sure = false; reset.textContent = "Start over from zero"; }, 5000); return; }
     S = { ...blank(), epoch: Date.now() }; C = {}; picked = null; save(); for (let i = 0; i < 7; i++) dirty.add("cards-" + i); route();
   }, "link");
   return h("details.set", null, h("summary", null, "Settings"), h("div.panel.stack", null,
     h("label.field", null, "Pace", h("select", { onchange: e => { S.pace = e.target.value; save(); route(); } }, [["light", "Light: 1 lesson, up to 20 reviews"], ["steady", "Steady: 1 lesson, up to 40 reviews"], ["fast", "Fast: 2 lessons, up to 60 reviews"]].map(([v, t]) => h("option", { value: v, selected: S.pace === v }, t)))),
-    check("audio", "Spanish audio (turn off when you cannot listen)"), check("slow", "Slower voice"), check("ding", "Chime for right answers"), check("clack", "Domino sound"), reset));
+    check("audio", "Spanish audio (turn off when you cannot listen)"), check("loud", "Play sound when my iPhone is on silent (shows a speaker at the top)"), check("slow", "Slower voice"), check("ding", "Chime for right answers"), check("clack", "Domino sound"), reset));
 }
 
 // ---------- study ----------
@@ -302,7 +304,7 @@ const STEP = {
       const stop = wait => { try { r.stop(); } catch {} clearTimeout(quiet); quiet = setTimeout(end, wait); };
       const end = () => {
         if (over) return; over = true; live = null; clearTimeout(quiet); clearTimeout(limit); try { r.abort(); } catch {}
-        listening = false; stale = true; audioMode("playback"); if (!out.isConnected) return;
+        listening = false; stale = true; audioMode(playMode()); if (!out.isConnected) return;
         mic.classList.remove("live"); mic.textContent = "Try again";
         if (!best) return tell(problem || "I did not hear anything. Tap the button, wait for “Listening”, then speak.");
         paint(best.words);
