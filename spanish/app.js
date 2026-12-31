@@ -188,13 +188,13 @@ function next() { step(); window.scrollTo(0, 0); }
 function record(ok, grade, scored = true) {
   const it = cur.q[cur.i]; cur.i++; cur.undo = null;
   if (scored) { bump("n"); if (!it.again) { cur.all++; if (ok) cur.ok++; } }
-  if (!ok && scored && cur.kind !== "test") { const id = it.id || it.rid || (it.t === "drill" ? "r:" + it.l : `s:${it.l}.${it.k}`); if (id && !cur.missed.includes(id)) cur.missed.push(id); if ((it.again || 0) < 2) cur.q.splice(Math.min(cur.i + 4, cur.q.length), 0, { ...it, p: cur.q[Math.min(cur.i + 3, cur.q.length - 1)]?.p ?? it.p, again: (it.again || 0) + 1 }); }
+  if (!ok && scored && cur.kind !== "test") { const id = it.t === "clip" ? null : it.id || it.rid || (it.t === "drill" ? "r:" + it.l : `s:${it.l}.${it.k}`); if (id && !cur.missed.includes(id)) cur.missed.push(id); if ((it.again || 0) < 2) cur.q.splice(Math.min(cur.i + 4, cur.q.length), 0, { ...it, p: cur.q[Math.min(cur.i + 3, cur.q.length - 1)]?.p ?? it.p, again: (it.again || 0) + 1 }); }
   if (it.rid && !it.again) { const old = C[it.rid]; C[it.rid] = rate(old, grade); if (cur.kind === "review") bump("rev"); cur.undo = { rid: it.rid, old }; save(it.rid); } else if (cur.kind !== "lesson" || cur.redo) save();
   keep(); keepOpen();
 }
 function step() {
   if (!cur) return route(); keepOpen(); if (cur.i >= cur.q.length) return finish();
-  const it = cur.q[cur.i], bar = h("div.bar", null, h("span", null, cur.kind === "lesson" ? `Lesson ${cur.l + 1}: ${COURSE[cur.l].title}` : { review: "Reviews", test: `Test for lesson ${cur.l + 1}`, practice: "Flashcards" }[cur.kind]), btn(cur.kind === "lesson" && !cur.redo ? "Save and stop" : "Stop", () => { cur = null; location.hash = "today"; }, "link"));
+  const it = cur.q[cur.i], bar = h("div.bar", null, h("span", null, cur.kind === "lesson" ? `Lesson ${cur.l + 1}: ${COURSE[cur.l].title}` : { review: "Reviews", test: `Test for lesson ${cur.l + 1}`, practice: "Flashcards", clips: "Clips" }[cur.kind]), btn(cur.kind === "lesson" && !cur.redo ? "Save and stop" : "Stop", () => { cur = null; location.hash = "today"; }, "link"));
   const share = p => { const a = cur.q.filter(x => x.p === p).length, b = cur.q.slice(0, cur.i).filter(x => x.p === p).length; return a ? b / a * 100 : 0; };
   const parts = h("ol.parts", null, (cur.kind === "lesson" ? PARTS : [`${cur.i + 1} of ${cur.q.length}`]).map((n, p) => h("li", { "aria-current": it.p === p ? "step" : null }, h("i", null, h("b", { style: `width:${share(p)}%` })), n)));
   const ask = h("div.ask"), ans = h("div.answer"); show(h("div.study", null, h("div.plate", null, bar, parts), h("div.slab", null, ask, ans)));
@@ -265,6 +265,16 @@ const STEP = {
       const s = lines[i]; const opts = shuffle([s.es, s.wrong]); options(ans, opts, s.es, ok => { if (!ok) slips++; i++; const g = btn("Next", () => { say(s, true); setTimeout(run, canSpeak() && i < lines.length ? lengthOf(s.es) + 350 : 0); ans.replaceChildren(); }, "btn go"); ans.append(h("p", null, ok ? "That fits: " + s.en : "Better: " + s.es + " " + s.en), h("div.row", null, g)); g.focus({ preventScroll: true }); g.scrollIntoView({ block: "nearest" }); }, "es");
     }; run();
   },
+  // Watch a short clip, then choose what happened, or what one of them said
+  clip(it, ask, ans) {
+    const [l, , , , question, ...choices] = CLIPS[it.c], lines = clipLines(it.c), said = it.ask === "said", k = lines.reduce((b, x, i) => x.es.length > lines[b].es.length ? i : b, 0), line = lines[k];
+    const view = clipPlayer(it.c, said ? k : null), text = h("div.script", null, lines.map(x => h("p", { lang: "es" }, h("b", null, x.who === "A" ? "Her: " : "Him: "), x.es, h("small", { lang: "en" }, x.en))));
+    ask.classList.add("watch"); ask.append(view, h("p.word.q", null, said ? `What did ${line.who === "A" ? "she" : "he"} say?` : question), h("button.play", { type: "button", onclick: () => view.play() }, speaker(), "Play again"));
+    if (navigator.userActivation?.hasBeenActive !== false) view.play();
+    let opts = choices, right = choices[0];
+    if (said) { const here = lines.map(x => x.es), pool = [l, l - 1, l + 1, l - 2, l + 2].filter(i => COURSE[i]).flatMap(i => parse.scene(i).map(x => x.es)).filter((x, i, a) => !here.includes(x) && a.indexOf(x) === i).sort((a, b) => Math.abs(a.length - line.es.length) - Math.abs(b.length - line.es.length)); right = line.es; opts = [right, ...shuffle(pool.slice(0, 4)).slice(0, 2)]; }
+    options(ans, shuffle(opts), right, ok => { if (!cur.redo) { S.clips ||= {}; S.clips[it.c] = (S.clips[it.c] || 0) + 1; } hush(); record(ok, ok ? 3 : 1); after(ans, ok, { extra: text }); }, said ? "es" : null);
+  },
   // The phone writes down what it heard, and that decides right or wrong. It checks the words, not the accent.
   say(it, ask, ans) {
     const { es, en } = parse.sent(it.l, it.k), Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -320,17 +330,32 @@ const STEP = {
 };
 const ruleBody = r => h("div.rule", null, h("p", null, r.body), h("table", null, h("tbody", null, r.table.map(([a, b]) => h("tr", null, h("td", { lang: "es" }, a), h("td", null, b))))), h("p.hook", null, r.trap));
 function finish() {
-  const c = cur, L = COURSE[c.l], misses = c.missed.filter(i => i[0] === "w"); cur = null; keepOpen(); let head, body, tile = null;
+  const c = cur, L = COURSE[c.l], misses = c.missed.filter(i => i[0] === "w"); cur = null; keepOpen(); let head, body, again = null, tile = null;
   const learn = grade => { const ids = [...LESSON_WORDS[c.l], "r:" + c.l, ...L.sentences.map((_, k) => `s:${c.l}.${k}`)].filter(id => !C[id]); ids.forEach(id => C[id] = rate(null, grade(id))); S.done = [...new Set([...S.done, c.l])].sort((a, b) => a - b); S.sess = {}; picked = null; return ids; };
   if (c.kind === "lesson" && !c.redo) { const ids = learn(id => c.missed.includes(id) ? 1 : 2); bump("les"); bump("done"); save(...ids); tile = c.l; head = "Tile laid"; body = `You can now ${L.can}. First tries right: ${c.ok} of ${c.all}. The words come back over the next days, just before they fade.`; }
   else if (c.kind === "lesson") { bump("done"); save(); head = "Lesson repeated"; body = `First tries right: ${c.ok} of ${c.all}.`; }
   else if (c.kind === "test") { if (c.ok >= 10) { const ids = learn(() => 4); bump("done"); save(...ids); tile = c.l; head = "You already know this one"; body = `${c.ok} of ${c.all} right. The tile is laid and you can move on.`; } else { save(); head = "Worth doing the lesson"; body = `${c.ok} of ${c.all} right. You need 10 to skip it. The test already helped: trying first makes the lesson stick better.`; } }
   else if (c.kind === "review") { bump("done"); save(); head = "Reviews done"; body = `${c.ok} of ${c.all} remembered on the first try.` + (c.ok < c.all ? " The rest come back tomorrow." : ""); }
+  else if (c.kind === "clips") { bump("done"); save(); head = "That’s a wrap"; body = `${c.ok} of ${c.all} right on the first try.`; again = btn("More clips", () => startClips(), "btn go big"); }
   else { save(); head = "Deck finished"; body = `${c.ok} of ${c.all} known on the first try.`; }
   const p = plan(), t = tile != null && CHAIN[tile];
   const extra = [misses.length > 0 && h("div.panel", null, h("h3", null, "Look at these once more"), h("table", null, h("tbody", null, misses.map(i => h("tr", null, h("td", { lang: "es" }, WORDS[i].es), h("td", null, WORDS[i].en)))))), tile != null && h("div.panel", null, h("h3", null, "Use it in real life"), h("p", null, L.mission))].filter(Boolean);
-  show(stage(head, body, t && h("div.laid", null, domino(t[0], t[1], "done")), h("div.row", null, btn(p.done ? "Done for today" : p.label, p.done ? () => location.hash = "today" : p.go, "btn go big"), !p.done && btn("Back to today", () => location.hash = "today"))), extra.length > 0 && floor(extra));
+  show(stage(head, body, t && h("div.laid", null, domino(t[0], t[1], "done")), h("div.row", null, again, btn(p.done ? "Done for today" : p.label, p.done ? () => location.hash = "today" : p.go, "btn go big"), !p.done && btn("Back to today", () => location.hash = "today"))), extra.length > 0 && floor(extra));
   if (tile != null) { world("end", tile, S.done.filter(i => i !== tile)); World.lay(tile, clack); } else world("end"); window.scrollTo(0, 0); main.focus({ preventScroll: true });
+}
+
+// ---------- clips ----------
+// Five clips from finished lessons, the least watched first
+function startClips(ids) {
+  if (!ids) { const open = CLIPS.map((_, i) => i).filter(i => S.done.includes(CLIPS[i][0])), pool = open.length >= 3 ? open : [0, 1, 2, 3, 4, 5].filter(i => !open.includes(i)).concat(open), seen = i => S.clips?.[i] || 0; ids = shuffle(pool).sort((a, b) => seen(a) - seen(b)).slice(0, 5); }
+  begin({ kind: "clips", q: ids.flatMap(c => ["what", "said"].map(ask => ({ p: 0, t: "clip", c, l: CLIPS[c][0], ask }))) });
+}
+function pageClips() {
+  show(stage("Clips", "Watch a few seconds, then choose what happened or what they said.", h("div.row", null, btn("Play 5 clips", () => startClips(), "btn go big"))),
+    floor(h("h2", null, "All clips"), h("p.soft", null, "Each one uses words from its lesson. The first ones are the easiest."), h("div.reel", null, COURSE.map((L, l) => {
+      const ids = CLIPS.map((_, i) => i).filter(i => CLIPS[i][0] === l), pic = h("div.art"); pic.innerHTML = ART(ids[0]);
+      return h("button.film", { type: "button", onclick: () => startClips(ids) }, pic, h("b", null, `${l + 1}. ${L.title}`), h("small", null, plural(ids.length, "clip") + (ids.every(i => S.clips?.[i]) ? ", watched" : "")));
+    }))));
 }
 
 // ---------- other pages ----------
@@ -398,7 +423,7 @@ function route() {
   world(r === "study" ? "study" : r === "today" ? "today" : "page", r === "study" ? cur.l : undefined);
   document.body.classList.toggle("short", r !== "today" && r !== "study");
   if (r === "study") return step(); if (!isLoaded) return show(h("p.lead", null, "Getting your progress…"));
-  ({ today: pageToday, cards: pageCards, words: pageWords, rules: pageRules, how: pageHow, account: pageAccount }[r] || pageToday)();
+  ({ today: pageToday, clips: pageClips, cards: pageCards, words: pageWords, rules: pageRules, how: pageHow, account: pageAccount }[r] || pageToday)();
 }
 addEventListener("hashchange", () => { route(); scrollTo(0, 0); });
 addEventListener("keydown", e => { if (!cur || e.target.matches("input") || e.metaKey || e.ctrlKey || e.altKey) return; const k = +e.key; if (k >= 1 && k <= 9) main.querySelectorAll("[data-k]")[k - 1]?.click(); else if (e.key === " " && !e.target.matches("button")) { const f = main.querySelector("[data-flip]"); if (f) { e.preventDefault(); f.click(); } } });

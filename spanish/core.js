@@ -121,6 +121,7 @@ function lessonQueue(l, done) {
   own.slice(0, 2).forEach(d => add(1, "drill", d));
   shuffle([...own.slice(2), ...old]).forEach(d => add(1, "drill", d)); // mixed with older rules
   COURSE[l].sentences.forEach((_, k) => add(2, k % 2 ? "dict" : "build", { l, k }));
+  if (typeof CLIPS !== "undefined") { const c = CLIPS.findIndex(x => x[0] === l); add(3, "clip", { l, c, ask: "what" }); add(3, "clip", { l, c, ask: "said" }); }
   add(3, "scene", { l });
   add(3, "say", { l, k: 0 }); add(3, "say", { l, k: 2 });
   shuffle(w).forEach(id => add(4, "type", { id }));

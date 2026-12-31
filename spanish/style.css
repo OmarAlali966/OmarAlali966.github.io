@@ -113,3 +113,16 @@ form.stack { width: 100%; } .note:empty { display: none; } .code { letter-spacin
 /* Speaking: each word is marked after the check, by line as well as colour */
 .spoken .said { color: var(--ok); } .spoken .missed { color: var(--bad); text-decoration: underline wavy 2px; text-underline-offset: 6px; }
 .btn.live { animation: hear 1.1s ease-in-out infinite; } @keyframes hear { 50% { opacity: .6; } }
+
+/* Clips */
+.ask.watch { padding: 12px 12px 18px; } .q { font-size: clamp(1.25rem, 5vw, 1.6rem); line-height: 1.2; }
+.clip { position: relative; width: 100%; aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; background: #20121A; margin-bottom: 14px; }
+.art, .art svg { display: block; width: 100%; height: 100%; } .art .open { opacity: 0; } .who { transform-box: fill-box; transform-origin: 50% 100%; } .eyes { transform-box: fill-box; transform-origin: center; animation: blink 3.7s infinite; } .B .eyes { animation-delay: -1.6s; }
+.talk { animation: nod .5s ease-in-out infinite alternate; } .talk .open { opacity: 1; transform-box: fill-box; transform-origin: center; animation: mouth .22s ease-in-out infinite alternate; } .talk .shut { opacity: 0; }
+@keyframes mouth { from { transform: scaleY(.25); } } @keyframes nod { to { transform: translateY(-2px) rotate(1.2deg); } } @keyframes blink { 0%, 95%, 100% { transform: none; } 97.5% { transform: scaleY(.1); } }
+.clip .time { position: absolute; inset: auto 0 0; height: 5px; background: rgb(0 0 0 / .35); } .clip .time i { display: block; height: 100%; width: 0; background: #FF7DB0; }
+.cap { position: absolute; inset: auto 8px 14px; text-align: center; color: #fff; font-weight: 700; text-shadow: 0 1px 4px #000, 0 0 2px #000; }
+.start { position: absolute; inset: 0; display: grid; place-items: center; width: 100%; border: 0; background: rgb(20 5 14 / .28); color: #35091F; } .start svg { width: 68px; height: 68px; padding: 17px; border-radius: 50%; background: #FFF9EE; } .playing .start { visibility: hidden; }
+.script { display: grid; gap: 8px; margin: 4px 0; } .script small { display: block; color: var(--ink-2); }
+.reel { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 24px 14px; margin-top: 22px; } .film { padding: 0 0 12px; border: 0; border-radius: 12px; overflow: hidden; text-align: start; background: var(--tile); color: var(--ink); box-shadow: 0 6px 0 var(--tile-side); display: grid; align-content: start; }
+.film .art { aspect-ratio: 16 / 10; height: auto; margin-bottom: 9px; } .film .eyes { animation: none; } .film b, .film small { padding: 0 12px; line-height: 1.25; } .film small { color: var(--ink-2); }
