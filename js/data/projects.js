@@ -9,6 +9,36 @@
 
 const FEATURED_PROJECTS = [
    {
+      id: "spanish-dominoes",
+      name: "Spanish Dominoes",
+      tagline: "A free Spanish course in 28 short lessons, one per domino tile, with accounts that keep your progress on every device.",
+      status: "Completed",
+      detailPage: "project-spanish-dominoes.html",
+      liveUrl: "https://omaralali.com/spanish-dominoes.html",
+      problem: "Most beginner courses let you reread and tap through, so new words fade within days, and it is never clear what to study next.",
+      solution: "One button always leads to the right next step. Each lesson teaches 8 words, 1 rule, 4 sentences and 1 conversation, and reviews return just before you would forget them.",
+      overview: "Spanish Dominoes is a Latin American Spanish course for beginners, set in a 3D courtyard. Every finished lesson lays one tile of a double-six domino set. Anyone can start without an account, and signing up keeps what they have already learned.",
+      architecture: "A vanilla JavaScript front end runs the lessons and saves every answer in the browser first, so it keeps working if the connection drops. The FSRS algorithm schedules reviews and Three.js draws the courtyard. Accounts and progress go through a Vercel serverless function (/api/spanish) backed by Upstash Redis, and progress from different devices is merged.",
+      technologies: ["JavaScript (Vanilla)", "Three.js", "FSRS spaced repetition", "Vercel Serverless Functions", "Upstash Redis", "ElevenLabs voice"],
+      features: [
+        "28 lessons, 224 words, and a recording for every word and sentence",
+        "Spaced repetition that schedules each word, rule and sentence separately",
+        "Listening, sentence building, typing and conversation exercises",
+        "Accounts with no email needed, a recovery code, and full account deletion",
+        "Progress that follows you between phone and computer"
+      ],
+      skillsDemonstrated: ["Password hashing with salted scrypt", "Session tokens stored only as hashes", "Rate limiting on login, sign-up and password reset", "CORS allowlisting", "Collecting as little personal data as possible"],
+      screenshots: [
+        { id: "shot-1", caption: "Spanish Dominoes home, with the 3D courtyard", src: "assets/projects/spanish-dominoes/home.jpg" },
+        { id: "shot-2", caption: "Flashcard decks", src: "assets/projects/spanish-dominoes/flashcards.jpg" }
+      ],
+      lessonsLearned: [
+        "The page and its API are on different domains, where browsers block login cookies, so sessions use a token in the Authorization header instead.",
+        "Saving in the browser first and syncing afterwards means a dropped connection never loses an answer.",
+        "Not asking for an email means less personal data to protect, but it needs another way back in, so each account gets a one-time recovery code."
+      ]
+   },
+   {
       id: "scam-checker",
       name: "Scam Checker",
       tagline: "A free tool that tells people if a link, email, text message or screenshot is a scam, with a risk score and the exact reasons.",
